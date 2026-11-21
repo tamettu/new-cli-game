@@ -25,7 +25,7 @@ fn main() {
             25,
             75,
             60,
-            5,
+            4,
             0x006AEBD3,
             '',
             TrophicLevel::Primary,
@@ -33,10 +33,10 @@ fn main() {
             &mut id_generator,
         ),
         Specie::new(
-            320,
+            500,
             1,
             6000,
-            50,
+            40,
             95,
             45,
             8,
@@ -61,10 +61,10 @@ fn main() {
             &mut id_generator,
         ),
         Specie::new(
-            30,
-            20,
-            2500,
-            220,
+            100,
+            2,
+            4000,
+            200,
             0,
             0,
             0,
@@ -76,9 +76,9 @@ fn main() {
         ),
     ];
     little_life_sim::main(
-        CoorUsize::new(1500, 1500),
+        CoorUsize::new(300, 300),
         &species,
-        &[4000, 600, 120, 15000],
+        &[1520, 200, 0, 8000],
         Duration::from_millis(0),
         70,
     );

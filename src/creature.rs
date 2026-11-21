@@ -118,10 +118,22 @@ impl Creature {
             mating_cold_down,
         ) = (
             random_debuff(specie.max_hp),
-            random_debuff(specie.max_speed),
+            if specie.max_speed == 0 {
+                0
+            } else {
+                match rand::random_range(0..100) {
+                    a if a >= 60 => {
+                        (specie.max_speed as f32 * rand::random_range(0.8..=1.0)) as usize
+                    }
+                    a if a >= 20 => {
+                        (specie.max_speed as f32 * rand::random_range(0.5..=0.7)) as usize
+                    }
+                    _ => (specie.max_speed as f32 * rand::random_range(0.0..=0.4)).round() as usize,
+                }
+            },
             random_debuff(specie.max_energy),
             if specie.trophic_level == Producer {
-                specie.max_mating_cold_down
+                specie.max_mating_cold_down + rand::random_range(0..10)
             } else {
                 (specie.max_energy as f32 / 1.5
                     + (specie.max_mating_cold_down as f32 * rand::random_range(1.0..=2.0)))
@@ -168,9 +180,9 @@ impl Creature {
             .unwrap_or(false);
 
         if is_left_too_tight && is_right_too_tight {
-            self.scan_area_when_sparse(sort_creatures, index_sort_creatures, range)
-        } else {
             self.scan_area_when_dense(map_width, map_height, whole_map, range)
+        } else {
+            self.scan_area_when_sparse(sort_creatures, index_sort_creatures, range)
         }
     }
     fn scan_area_when_sparse<'a>(
@@ -304,7 +316,7 @@ impl Creature {
         let self_specie = &all_species[self.sid as usize];
         let all_food_coor: Vec<CoorUsize> = match self_specie.dietarycategories {
             DietaryCategories::Herbivorous => all_local_creatures
-                .par_iter()
+                .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
                     c.hp_left != 0
@@ -358,7 +370,7 @@ impl Creature {
         let self_specie = &all_species[self.sid as usize];
         let all_food_coor: Vec<CoorUsize> = match self_specie.dietarycategories {
             DietaryCategories::Herbivorous => all_local_creatures
-                .par_iter()
+                .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
                     c.hp_left == 0
@@ -410,7 +422,7 @@ impl Creature {
     ) -> Option<Vec<CoorUsize>> {
         let self_specie = &all_species[self.sid as usize];
         let all_food_coor: Vec<CoorUsize> = all_local_creatures
-            .par_iter()
+            .iter()
             .filter(|c| {
                 c.hp_left != 0
                     && c.pos != self.pos
@@ -432,7 +444,7 @@ impl Creature {
     ) -> Option<Vec<CoorUsize>> {
         let self_specie = &all_species[self.sid as usize];
         let all_food_coor: Vec<CoorUsize> = all_local_creatures
-            .par_iter()
+            .iter()
             .filter(|c| {
                 let target_specie = &all_species[c.sid as usize];
                 c.hp_left != 0
@@ -587,7 +599,10 @@ impl Creature {
         }
     }
     pub fn update(&mut self, all_species: &[&Specie], map: &gen_map::GameMap) {
-        if all_species[self.sid as usize].trophic_level == Producer && self.step_cd == 0 {
+        if all_species[self.sid as usize].trophic_level == Producer
+            && self.step_cd == 0
+            && self.hp_left != 0
+        {
             self.energy_left = self.energy_left.saturating_add(2);
         }
         self.energy_left = self.energy_left.saturating_sub(1);
@@ -692,19 +707,17 @@ impl Creature {
                 return None;
             }
         };
-        let is_neurotic =
-            rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate;
         let all_food = if self.energy_left
-            >= (all_species[self.sid as usize].max_energy as f32 / 1.2).round() as usize
-            && is_neurotic
+            <= (all_species[self.sid as usize].max_energy as f32 / 1.2).round() as usize
+            && rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate
         {
             self.scan_local_food(&all_local_creatures, all_species)
         } else {
             None
         };
         let all_eatale_animals = if self.energy_left
-            >= (all_species[self.sid as usize].max_energy as f32 / 1.5).round() as usize
-            && is_neurotic
+            <= (all_species[self.sid as usize].max_energy as f32 / 1.5).round() as usize
+            && rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate
         {
             self.scan_local_eatable_animals(&all_local_creatures, all_species)
         } else {
@@ -712,7 +725,7 @@ impl Creature {
         };
         let all_kinds = if self.energy_left
             < (all_species[self.sid as usize].max_energy as f32 / 2.5).round() as usize
-            && is_neurotic
+            && rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate
         {
             None
         } else {
@@ -791,14 +804,19 @@ impl Creature {
         }
         if let Some(new_coor) = all_creatures
             .iter()
-            .filter_map(|&cs| {
-                cs.iter()
-                    .min_by_key(|&&c| self.pos.abs_usize(c))
-                    .map(|c| self.pos.to_coor_isize().vector_to(c.to_coor_isize()))
+            .filter_map(|&cs| cs.iter().min_by_key(|&&c| self.pos.abs_usize(c)))
+            .min_by_key(|&&c| {
+                let diff = self.pos.abs_usize(c);
+                diff.x.saturating_add(diff.y)
             })
-            .min_by_key(|&c| self.pos.abs_isize(c))
-            .and_then(|closest_coor_dir| self.pos.to_coor_isize() + closest_coor_dir)
-            .and_then(|coor| Some(coor.to_coor_usize()))
+            .and_then(|&closest_coor_dir| {
+                self.pos.to_coor_isize()
+                    + self
+                        .pos
+                        .to_coor_isize()
+                        .vector_to(closest_coor_dir.to_coor_isize())
+            })
+            .and_then(|final_coor| Some(final_coor.to_coor_usize()))
         {
             return ActorMovement::new(self.pos, Walk, Some(new_coor));
         }

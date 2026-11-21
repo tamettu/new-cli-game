@@ -18,6 +18,7 @@ use crate::creature::TrophicLevel;
 use crate::creature::TrophicLevel::Producer;
 use crate::game_tools;
 use crate::game_tools::CoorUsize;
+use crate::game_tools::debug_tamettu;
 use crate::game_tools::log_tamettu;
 use crate::game_tools::logln_tamettu;
 use crate::game_tools::logln_tamettu_clean;
@@ -174,13 +175,9 @@ impl SimulationMap {
             return;
         };
         if let Some(actor) = self.creatures[actor_pos.to_index(self.sim_map.width)].as_mut() {
-            if self.species[actor.sid as usize].trophic_level == Producer {
-                actor.energy_left = actor.energy_left.saturating_sub(1)
-            } else {
-                actor.energy_left = actor
-                    .energy_left
-                    .saturating_sub((actor.energy_left as f32 / 1.5).round() as usize);
-            }
+            actor.energy_left = actor
+                .energy_left
+                .saturating_sub((actor.energy_left as f32 / 2.219).round() as usize);
             actor.mating_cold_down = self.species[actor.sid as usize].max_mating_cold_down;
         }
         let _ = self.new_creature(Creature::new(
@@ -221,7 +218,6 @@ impl SimulationMap {
         }));
 
         // ======================================= //
-
         let _ = actions.iter().for_each(|c| match c.action {
             Movement::Eat => {
                 self.eat(c.actor_pos, c.target_pos.unwrap());
