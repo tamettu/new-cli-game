@@ -328,7 +328,7 @@ impl Creature {
                 .collect(),
 
             DietaryCategories::Carnivorous => all_local_creatures
-                .par_iter()
+                .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
                     c.hp_left != 0
@@ -342,7 +342,7 @@ impl Creature {
                 .collect(),
 
             DietaryCategories::Omnivorous => all_local_creatures
-                .par_iter()
+                .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
                     c.hp_left != 0
@@ -381,7 +381,7 @@ impl Creature {
                 .collect(),
 
             DietaryCategories::Carnivorous => all_local_creatures
-                .par_iter()
+                .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
                     c.hp_left == 0
@@ -395,7 +395,7 @@ impl Creature {
                 .collect(),
 
             DietaryCategories::Omnivorous => all_local_creatures
-                .par_iter()
+                .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
                     c.hp_left == 0
@@ -447,11 +447,13 @@ impl Creature {
             .iter()
             .filter(|c| {
                 let target_specie = &all_species[c.sid as usize];
+                let is_greater_trophic_level = target_specie.trophic_level
+                    > self_specie.trophic_level
+                    || (target_specie.trophic_level == TrophicLevel::Top
+                        && target_specie.trophic_level == self_specie.trophic_level);
                 c.hp_left != 0
                     && c.pos != self.pos
-                    && (target_specie.trophic_level > self_specie.trophic_level
-                        || (target_specie.trophic_level == TrophicLevel::Top
-                            && target_specie.trophic_level == self_specie.trophic_level))
+                    && is_greater_trophic_level
                     && self.is_target_in_range(c.pos, self_specie.detect_negative_range)
             })
             .map(|c| c.pos)
@@ -467,51 +469,41 @@ impl Creature {
         target_list: &Vec<CoorUsize>,
         map: &gen_map::GameMap,
     ) -> Option<CoorUsize> {
-        if self.energy_left == 0 {
-            return None;
-        }
-
-        let all_dir: [CoorIsize; 8] = [
-            CoorIsize::new(0, 1),
-            CoorIsize::new(0, -1),
-            CoorIsize::new(1, 0),
-            CoorIsize::new(-1, 0),
-            CoorIsize::new(1, 1),
-            CoorIsize::new(-1, -1),
-            CoorIsize::new(1, -1),
-            CoorIsize::new(-1, 1),
+        const ALL_DIR: [CoorIsize; 8] = [
+            CoorIsize { x: 0, y: 1 },
+            CoorIsize { x: 0, y: -1 },
+            CoorIsize { x: 1, y: 0 },
+            CoorIsize { x: -1, y: 0 },
+            CoorIsize { x: 1, y: 1 },
+            CoorIsize { x: -1, y: -1 },
+            CoorIsize { x: 1, y: -1 },
+            CoorIsize { x: -1, y: 1 },
         ];
-        let mut target_dir = None;
-        for i in 0..all_dir.len() {
-            let Some(new_coor) = (self.pos.to_coor_isize() + all_dir[i])
+        for i in 0..ALL_DIR.len() {
+            let Some(new_coor) = (self.pos.to_coor_isize() + ALL_DIR[i])
                 .and_then(|c| Some(c.to_coor_usize()))
                 .filter(|c| c.x < map.width && c.y < map.height)
             else {
                 continue;
             };
             if target_list.contains(&new_coor) {
-                target_dir = Some(new_coor);
+                return Some(new_coor);
             }
         }
-        target_dir
+        None
     }
-    fn get_nearby_space(&self, map: &gen_map::GameMap) -> Option<CoorUsize> {
-        if self.energy_left == 0 {
-            return None;
-        }
-
-        let all_dir: [CoorIsize; 8] = [
-            CoorIsize::new(0, 1),
-            CoorIsize::new(0, -1),
-            CoorIsize::new(1, 0),
-            CoorIsize::new(-1, 0),
-            CoorIsize::new(1, 1),
-            CoorIsize::new(-1, -1),
-            CoorIsize::new(1, -1),
-            CoorIsize::new(-1, 1),
+    fn is_moveable(&self, map: &gen_map::GameMap) -> bool {
+        const ALL_DIR: [CoorIsize; 8] = [
+            CoorIsize { x: 0, y: 1 },
+            CoorIsize { x: 0, y: -1 },
+            CoorIsize { x: 1, y: 0 },
+            CoorIsize { x: -1, y: 0 },
+            CoorIsize { x: 1, y: 1 },
+            CoorIsize { x: -1, y: -1 },
+            CoorIsize { x: 1, y: -1 },
+            CoorIsize { x: -1, y: 1 },
         ];
-        let mut empty_sapce: Option<CoorUsize> = None;
-        for i in all_dir.iter() {
+        for i in ALL_DIR.iter() {
             let Some(new_coor) = (self.pos.to_coor_isize() + *i)
                 .and_then(|c| Some(c.to_coor_usize()))
                 .filter(|c| c.x < map.width && c.y < map.height)
@@ -519,33 +511,10 @@ impl Creature {
                 continue;
             };
             if map.get_str_map_val(&new_coor) == config::EMPTY_ICON {
-                empty_sapce = Some(new_coor)
+                return true;
             }
         }
-        empty_sapce
-    }
-    fn is_moveable(&self, map: &gen_map::GameMap) -> bool {
-        if self.energy_left == 0 {
-            return false;
-        }
-        let all_dir: [CoorIsize; 8] = [
-            CoorIsize::new(0, 1),
-            CoorIsize::new(0, -1),
-            CoorIsize::new(1, 0),
-            CoorIsize::new(-1, 0),
-            CoorIsize::new(1, 1),
-            CoorIsize::new(-1, -1),
-            CoorIsize::new(1, -1),
-            CoorIsize::new(-1, 1),
-        ];
-        all_dir.iter().any(|&i| {
-            (self.pos.to_coor_isize() + i).is_some_and(|c| {
-                let new_coor = c.to_coor_usize();
-                new_coor.x < map.width
-                    && new_coor.y < map.height
-                    && map.get_str_map_val(&new_coor) == config::EMPTY_ICON
-            })
-        })
+        false
     }
     fn is_able_to_eat(
         &self,
@@ -567,36 +536,38 @@ impl Creature {
         all_eatable_animals: &Vec<CoorUsize>,
         map: &gen_map::GameMap,
     ) -> Option<ActorMovement> {
-        if let Some(a) = self.get_nearby_creature(all_eatable_animals, map) {
-            Some(ActorMovement::new(
-                self.pos,
-                crate::little_life_sim::Movement::Atk,
-                Some(a),
-            ))
-        } else {
-            None
-        }
+        self.get_nearby_creature(all_eatable_animals, map)
+            .map(|target_coor| {
+                ActorMovement::new(
+                    self.pos,
+                    crate::little_life_sim::Movement::Atk,
+                    Some(target_coor),
+                )
+            })
     }
     fn is_able_to_mating(
         &self,
         all_kinds: &Vec<CoorUsize>,
         map: &gen_map::GameMap,
     ) -> Option<ActorMovement> {
-        if self.mating_cold_down != 0 || self.gender == Male {
+        if self.mating_cold_down != 0
+            || self.gender == Male
+            || self.get_nearby_creature(all_kinds, map).is_none()
+        {
             return None;
         }
-        if let (Some(_), Some(b)) = (
-            self.get_nearby_creature(all_kinds, map),
-            self.get_nearby_space(map),
-        ) {
-            Some(ActorMovement::new(
+        (self.pos.to_coor_isize()
+            + CoorIsize::new(
+                rand::random_range(-1..2) as isize,
+                rand::random_range(-1..2) as isize,
+            ))
+        .map(|c| {
+            ActorMovement::new(
                 self.pos,
                 crate::little_life_sim::Movement::Mating,
-                Some(b),
-            ))
-        } else {
-            None
-        }
+                Some(c.to_coor_usize()),
+            )
+        })
     }
     pub fn update(&mut self, all_species: &[&Specie], map: &gen_map::GameMap) {
         if all_species[self.sid as usize].trophic_level == Producer

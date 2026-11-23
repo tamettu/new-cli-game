@@ -42,8 +42,19 @@ impl CoorUsize {
     pub fn new(x: usize, y: usize) -> Self {
         CoorUsize { x, y }
     }
-    pub fn to_coor_isize(&self) -> CoorIsize {
-        CoorIsize::new(self.x as isize, self.y as isize)
+    pub fn to_coor_isize(&self) -> Option<CoorIsize> {
+        Some(CoorIsize::new(
+            if let Ok(x) = isize::try_from(self.x) {
+                x
+            } else {
+                return None;
+            },
+            if let Ok(y) = isize::try_from(self.y) {
+                y
+            } else {
+                return None;
+            },
+        ))
     }
     pub fn abs_isize(&self, other: CoorIsize) -> CoorIsize {
         return CoorIsize::new(
@@ -54,11 +65,14 @@ impl CoorUsize {
     pub fn abs_usize(&self, other: CoorUsize) -> CoorUsize {
         return CoorUsize::new(other.x.abs_diff(self.x), other.y.abs_diff(self.y));
     }
-    pub fn vector_to(&self, other: CoorIsize) -> CoorIsize {
-        CoorIsize::new(
-            ((self.x as isize) < (other.x)) as isize - ((self.x as isize) > (other.x)) as isize,
-            ((self.y as isize) < (other.y)) as isize - ((self.y as isize) > (other.y)) as isize,
-        )
+    pub fn vector_to(&self, other: CoorIsize) -> Option<CoorIsize> {
+        let Some(self_isize) = self.to_coor_isize() else {
+            return None;
+        };
+        Some(CoorIsize::new(
+            ((self_isize.x) < (other.x)) as isize - ((self_isize.x) > (other.x)) as isize,
+            ((self_isize.y) < (other.y)) as isize - ((self_isize.y) > (other.y)) as isize,
+        ))
     }
     pub fn flatten(&self, total_width: usize) -> usize {
         self.y * total_width + self.x
@@ -175,19 +189,11 @@ impl CoorIsize {
             ((self.y) < (other.y)) as isize - ((self.y as isize) > (other.y)) as isize,
         )
     }
-    pub fn to_coor_usize(&self) -> CoorUsize {
-        CoorUsize::new(
-            if self.x < 0 {
-                (self.x * -1) as usize
-            } else {
-                self.x as usize
-            },
-            if self.y < 0 {
-                (self.y * -1) as usize
-            } else {
-                self.y as usize
-            },
-        )
+    pub fn to_coor_usize(&self) -> Option<CoorUsize> {
+        if self.x < 0 || self.y < 0 {
+            return None;
+        }
+        Some(CoorUsize::new(self.x as usize, self.y as usize))
     }
     pub fn to_index(&self, width: isize) -> isize {
         self.y * width + self.x
