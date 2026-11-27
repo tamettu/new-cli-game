@@ -573,14 +573,13 @@ impl Creature {
             })
     }
     pub fn update(&mut self, all_species: &[&Specie], map: &gen_map::GameMap) {
+        self.energy_left = self.energy_left.saturating_sub(1);
         if all_species[self.sid as usize].trophic_level == Producer
             && self.step_cd == 0
             && self.hp_left != 0
         {
             self.energy_left = self.energy_left.saturating_add(4);
-        }
-        self.energy_left = self.energy_left.saturating_sub(1);
-        if !self.is_moveable(map) {
+        } else if !self.is_moveable(map) {
             self.energy_left = self.energy_left.saturating_sub(2);
             self.hp_left = self.hp_left.saturating_sub(1);
         }
