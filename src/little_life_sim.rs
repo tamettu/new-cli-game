@@ -16,6 +16,7 @@ use crate::creature::Gender::Nonbinary;
 use crate::creature::Specie;
 use crate::creature::TrophicLevel;
 use crate::creature::TrophicLevel::Producer;
+use crate::creature::TrophicLevel::Top;
 use crate::game_tools;
 use crate::game_tools::CoorUsize;
 use crate::game_tools::debug_tamettu;
@@ -73,8 +74,11 @@ impl SimulationMap {
         target_pos.x >= self.sim_map.width || target_pos.y >= self.sim_map.height
     }
     fn is_target_empty(&self, target_pos: CoorUsize) -> bool {
-        self.creatures[target_pos.to_index(self.sim_map.width)].is_none()
+        let target = self.creatures[target_pos.to_index(self.sim_map.width)];
+        target.is_none()
+            || target.is_some_and(|t| self.species[t.sid as usize].trophic_level == Producer)
     }
+
     pub fn new_creature(&mut self, target: Creature) -> Result<(), ()> {
         if self.is_target_out_of_map(target.pos) || !self.is_target_empty(target.pos) {
             return Err(());
@@ -146,14 +150,19 @@ impl SimulationMap {
         let Some(actor) = self.creatures[actor_pos.to_index(self.sim_map.width)].as_ref() else {
             return;
         };
+        let target_trophic_level = self.species[target.sid as usize].trophic_level;
+        let actor_trophic_level = self.species[actor.sid as usize].trophic_level;
+        if (target_trophic_level as u8) > (actor_trophic_level as u8)
+            || ((target_trophic_level as u8) == (actor_trophic_level as u8)
+                && actor_trophic_level != Top)
+        {
+            return;
+        }
         if actor.energy_left == 0 {
             return;
         }
         let total_energy_get = (target.energy_left as f32
-            * (0.1_f32.powf(
-                (self.species[actor.sid as usize].trophic_level as u8
-                    - self.species[target.sid as usize].trophic_level as u8) as f32,
-            )))
+            * (0.1_f32.powf((actor_trophic_level as u8 - target_trophic_level as u8) as f32)))
         .round() as usize;
         if let Some(actor) = self.creatures[actor_pos.to_index(self.sim_map.width)].as_mut() {
             actor.energy_left += total_energy_get;
@@ -168,12 +177,24 @@ impl SimulationMap {
         }
     }
     fn mating(&mut self, actor_pos: CoorUsize, target_pos: CoorUsize) {
-        if self.is_target_out_of_map(target_pos) || !self.is_target_empty(target_pos) {
-            return;
-        }
         let Some(actor) = self.creatures[actor_pos.to_index(self.sim_map.width)] else {
             return;
         };
+        if self.is_target_out_of_map(target_pos) {
+            return;
+        }
+        if self.species[actor.sid as usize].trophic_level != Producer
+            && !self.is_target_empty(target_pos)
+        {
+            return;
+        }
+        if self.species[actor.sid as usize].trophic_level == Producer
+            && self.creatures[target_pos.to_index(self.sim_map.width)]
+                .is_some_and(|c| c.hp_left != 0)
+        {
+            return;
+        }
+
         if let Some(actor) = self.creatures[actor_pos.to_index(self.sim_map.width)].as_mut() {
             actor.energy_left = actor
                 .energy_left
@@ -220,16 +241,24 @@ impl SimulationMap {
         // ======================================= //
         let _ = actions.iter().for_each(|c| match c.action {
             Movement::Eat => {
-                self.eat(c.actor_pos, c.target_pos.unwrap());
+                if let Some(target_coor) = c.target_pos {
+                    self.eat(c.actor_pos, target_coor);
+                }
             }
             Movement::Atk => {
-                self.atk(c.actor_pos, c.target_pos.unwrap());
+                if let Some(target_coor) = c.target_pos {
+                    self.atk(c.actor_pos, target_coor);
+                }
             }
             Movement::Walk => {
-                self.walk(c.actor_pos, c.target_pos.unwrap());
+                if let Some(target_coor) = c.target_pos {
+                    self.walk(c.actor_pos, target_coor);
+                }
             }
             Movement::Mating => {
-                self.mating(c.actor_pos, c.target_pos.unwrap());
+                if let Some(target_coor) = c.target_pos {
+                    self.mating(c.actor_pos, target_coor);
+                }
             }
             Movement::Gone => {
                 self.del_creature(c.actor_pos);

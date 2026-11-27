@@ -4,8 +4,9 @@ use crate::creature::TrophicLevel::Producer;
 use crate::game_tools::CoorUsize;
 use crate::game_tools::{self, CoorIsize};
 use crate::gen_map::{self};
-use crate::little_life_sim::ActorMovement;
 use crate::little_life_sim::Movement::Walk;
+use crate::little_life_sim::{ActorMovement, Movement};
+use rand::random_range;
 use rayon::iter::IntoParallelRefIterator;
 use rayon::iter::ParallelIterator;
 use std::collections::HashMap;
@@ -480,8 +481,9 @@ impl Creature {
             CoorIsize { x: -1, y: 1 },
         ];
         for i in 0..ALL_DIR.len() {
-            let Some(new_coor) = (self.pos.to_coor_isize() + ALL_DIR[i])
-                .and_then(|c| Some(c.to_coor_usize()))
+            let Some(new_coor) = (self.pos.to_coor_isize())
+                .and_then(|c| c + ALL_DIR[i])
+                .and_then(|c| c.to_coor_usize())
                 .filter(|c| c.x < map.width && c.y < map.height)
             else {
                 continue;
@@ -504,8 +506,9 @@ impl Creature {
             CoorIsize { x: -1, y: 1 },
         ];
         for i in ALL_DIR.iter() {
-            let Some(new_coor) = (self.pos.to_coor_isize() + *i)
-                .and_then(|c| Some(c.to_coor_usize()))
+            let Some(new_coor) = (self.pos.to_coor_isize())
+                .and_then(|c| c + *i)
+                .and_then(|c| c.to_coor_usize())
                 .filter(|c| c.x < map.width && c.y < map.height)
             else {
                 continue;
@@ -556,25 +559,27 @@ impl Creature {
         {
             return None;
         }
-        (self.pos.to_coor_isize()
-            + CoorIsize::new(
-                rand::random_range(-1..2) as isize,
-                rand::random_range(-1..2) as isize,
-            ))
-        .map(|c| {
-            ActorMovement::new(
-                self.pos,
-                crate::little_life_sim::Movement::Mating,
-                Some(c.to_coor_usize()),
-            )
-        })
+        (self.pos.to_coor_isize())
+            .and_then(|c| {
+                c + CoorIsize::new(
+                    rand::random_range(-1_i8..2) as isize,
+                    rand::random_range(-1_i8..2) as isize,
+                )
+            })
+            .map(|c| {
+                ActorMovement::new(
+                    self.pos,
+                    crate::little_life_sim::Movement::Mating,
+                    c.to_coor_usize(),
+                )
+            })
     }
     pub fn update(&mut self, all_species: &[&Specie], map: &gen_map::GameMap) {
         if all_species[self.sid as usize].trophic_level == Producer
             && self.step_cd == 0
             && self.hp_left != 0
         {
-            self.energy_left = self.energy_left.saturating_add(2);
+            self.energy_left = self.energy_left.saturating_add(4);
         }
         self.energy_left = self.energy_left.saturating_sub(1);
         if !self.is_moveable(map) {
@@ -627,7 +632,10 @@ impl Creature {
             ));
         }
         if all_species[self.sid as usize].trophic_level == Producer {
-            if self.mating_cold_down != 0 {
+            if self.mating_cold_down != 0
+                || self.energy_left
+                    < (all_species[self.sid as usize].max_energy as f32 / 2.5) as usize
+            {
                 return None;
             } else {
                 return Some(ActorMovement::new(
@@ -662,17 +670,19 @@ impl Creature {
             longer_range,
             index_sort_creatures,
         ) else {
-            if let Some(random_step) = (self.pos.to_coor_isize()
-                + CoorIsize::new(
-                    rand::random_range(-1_i8..2_i8) as isize,
-                    rand::random_range(-1_i8..2_i8) as isize,
-                ))
-            .and_then(|c| Some(c.to_coor_usize()))
+            if let Some(random_step) = (self.pos.to_coor_isize())
+                .and_then(|c| {
+                    c + CoorIsize::new(
+                        rand::random_range(-1_i8..2_i8) as isize,
+                        rand::random_range(-1_i8..2_i8) as isize,
+                    )
+                })
+                .and_then(|c| Some(c.to_coor_usize()))
             {
                 return Some(ActorMovement::new(
                     self.pos,
                     crate::little_life_sim::Movement::Walk,
-                    Some(random_step),
+                    random_step,
                 ));
             } else {
                 return None;
@@ -760,11 +770,16 @@ impl Creature {
         all_eatale_animals: Option<Vec<CoorUsize>>,
         map: &gen_map::GameMap,
     ) -> ActorMovement {
-        let all_possible_creatures = [&all_food, &all_kinds, &all_eatale_animals];
-        let all_creatures: Vec<&Vec<CoorUsize>> = all_possible_creatures
-            .iter()
-            .filter_map(|&c| c.as_ref())
-            .collect();
+        let mut all_creatures: Vec<CoorUsize> = Vec::new();
+        if let Some(foods) = all_food.as_ref() {
+            all_creatures.extend(foods);
+        }
+        if let Some(kinds) = all_kinds.as_ref() {
+            all_creatures.extend(kinds);
+        }
+        if let Some(eatable) = all_eatale_animals.as_ref() {
+            all_creatures.extend(eatable);
+        }
         if all_creatures.len() == 0 {
             return self.random_move();
         }
@@ -775,19 +790,18 @@ impl Creature {
         }
         if let Some(new_coor) = all_creatures
             .iter()
-            .filter_map(|&cs| cs.iter().min_by_key(|&&c| self.pos.abs_usize(c)))
-            .min_by_key(|&&c| {
-                let diff = self.pos.abs_usize(c);
-                diff.x.saturating_add(diff.y)
+            .min_by_key(|&&any_coor| {
+                let diff = self.pos.abs_usize(any_coor);
+                diff.x + diff.y
             })
-            .and_then(|&closest_coor_dir| {
-                self.pos.to_coor_isize()
-                    + self
-                        .pos
-                        .to_coor_isize()
-                        .vector_to(closest_coor_dir.to_coor_isize())
+            .and_then(|&min_coor| min_coor.to_coor_isize())
+            .and_then(|min_coor_isize| self.pos.vector_to(min_coor_isize))
+            .and_then(|final_dir| {
+                self.pos
+                    .to_coor_isize()
+                    .and_then(|self_pos_isize| self_pos_isize + final_dir)
             })
-            .and_then(|final_coor| Some(final_coor.to_coor_usize()))
+            .and_then(|final_coor| final_coor.to_coor_usize())
         {
             return ActorMovement::new(self.pos, Walk, Some(new_coor));
         }
@@ -799,7 +813,10 @@ impl Creature {
         };
         let mut all_vector = CoorIsize::new(0, 0);
         for i in enemies.iter() {
-            if let Some(new_coor) = i.vector_to(self.pos.to_coor_isize()) + all_vector {
+            if let Some(new_coor) = (self.pos.to_coor_isize())
+                .and_then(|c| i.vector_to(c))
+                .and_then(|c| c + all_vector)
+            {
                 all_vector = new_coor
             }
         }
