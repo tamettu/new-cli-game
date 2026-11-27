@@ -76,7 +76,7 @@ impl SimulationMap {
     fn is_target_empty(&self, target_pos: CoorUsize) -> bool {
         let target = self.creatures[target_pos.to_index(self.sim_map.width)];
         target.is_none()
-            || target.is_some_and(|t| self.species[t.sid as usize].trophic_level == Producer)
+        // || target.is_some_and(|t| self.species[t.sid as usize].trophic_level == Producer)
     }
 
     pub fn new_creature(&mut self, target: Creature) -> Result<(), ()> {

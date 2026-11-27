@@ -704,8 +704,11 @@ impl Creature {
         } else {
             None
         };
-        let all_kinds = if self.energy_left
+        let all_kinds = if (self.energy_left
             < (all_species[self.sid as usize].max_energy as f32 / 2.5).round() as usize
+            || self.mating_cold_down
+                > (all_species[self.sid as usize].max_mating_cold_down as f32 / 1.5).round()
+                    as usize)
             && rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate
         {
             None
