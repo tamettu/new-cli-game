@@ -76,9 +76,9 @@ fn main() {
         ),
     ];
     little_life_sim::main(
-        CoorUsize::new(500, 300),
+        CoorUsize::new(1700, 1000),
         &species,
-        &[1520, 200, 0, 8000],
+        &[15200, 2000, 0, 80000],
         Duration::from_millis(0),
         70,
     );

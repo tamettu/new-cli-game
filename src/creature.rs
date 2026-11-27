@@ -168,16 +168,14 @@ impl Creature {
         index_sort_creatures: &HashMap<CoorUsize, usize>,
     ) -> Option<Vec<&'a Creature>> {
         let self_index = index_sort_creatures.get(&self.pos).unwrap();
-        let half_range_1d = (range * map_width + range) / 3;
+        let half_range_1d = 2 * range * range;
         let is_left_too_tight = (self_index.checked_sub(half_range_1d))
             .and_then(|c| sort_creatures.get(c))
-            .and_then(|c| Some(c.pos.abs_usize(self.pos)))
-            .and_then(|c| Some(c.x < range / 3 && c.y < range / 3))
+            .map(|c| c.pos.abs_usize(self.pos).y <= range)
             .unwrap_or(false);
         let is_right_too_tight = (self_index.checked_add(half_range_1d))
             .and_then(|c| sort_creatures.get(c))
-            .and_then(|c| Some(c.pos.abs_usize(self.pos)))
-            .and_then(|c| Some(c.x < range / 3 && c.y < range / 3))
+            .map(|c| c.pos.abs_usize(self.pos).y <= range)
             .unwrap_or(false);
 
         if is_left_too_tight && is_right_too_tight {
