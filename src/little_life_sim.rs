@@ -221,22 +221,24 @@ impl SimulationMap {
             .flatten()
             .for_each(|c| c.update(&ref_species, &self.sim_map));
         let mut creatures = self.get_creatures_only();
-        creatures.sort_unstable_by_key(|&c| c.pos);
+        creatures.sort_unstable_by_key(|&c| (c.pos.y, c.pos.x));
         let index_sort_creatures: HashMap<CoorUsize, usize> = creatures
             .iter()
             .enumerate()
             .map(|(i, &c)| (c.pos, i))
             .collect();
-        let mut actions: Vec<ActorMovement> = Vec::with_capacity(creatures.len());
-        actions.extend(creatures.iter().filter_map(|&&c| {
-            c.get_movement_leader(
-                &ref_species,
-                &self.sim_map,
-                &self.creatures,
-                &creatures,
-                &index_sort_creatures,
-            )
-        }));
+        let actions: Vec<ActorMovement> = creatures
+            .par_iter()
+            .filter_map(|c| {
+                c.get_movement_leader(
+                    &ref_species,
+                    &self.sim_map,
+                    &self.creatures,
+                    &creatures,
+                    &index_sort_creatures,
+                )
+            })
+            .collect();
 
         // ======================================= //
         let _ = actions.iter().for_each(|c| match c.action {
