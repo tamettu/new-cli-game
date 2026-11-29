@@ -342,7 +342,7 @@ pub fn main(
             logln_tamettu("log.txt", "");
         }
         // sim_map.sim_map.show_map_without_case();
-        // sim_map.show_gui(&mut window);
+        sim_map.show_gui(&mut window);
         // thread::sleep(rest_time);
         sim_map.update(&ref_species);
     }

@@ -4,12 +4,17 @@ use crate::creature::TrophicLevel::Producer;
 use crate::game_tools::CoorUsize;
 use crate::game_tools::{self, CoorIsize};
 use crate::gen_map::{self};
-use crate::little_life_sim::Movement::Walk;
+use crate::little_life_sim::Movement::{Atk, Eat, Walk};
 use crate::little_life_sim::{ActorMovement, Movement};
 use rand::random_range;
 use rayon::iter::IntoParallelRefIterator;
 use rayon::iter::ParallelIterator;
+use std::cmp::min_by_key;
 use std::collections::HashMap;
+struct AmountCoor {
+    amount: usize,
+    coor: CoorUsize,
+}
 #[derive(Clone, Copy, PartialEq, PartialOrd, Eq)]
 pub enum DietaryCategories {
     Herbivorous,
@@ -273,7 +278,7 @@ impl Creature {
             return None;
         }
         let mut all_target_place: Vec<&Creature> =
-            Vec::with_capacity(((range as f32 / 1.63).round() as usize).pow(2).min(4));
+            Vec::with_capacity(((range as f32 / 1.63).round() as usize).pow(2).max(4));
         Self::scan_vertical_line(
             map_width,
             &self.pos,
@@ -315,133 +320,175 @@ impl Creature {
         }
         Some(all_target_place)
     }
-    fn scan_local_eatable_animals(
+    fn get_eatable_animals_amount_n_closest_coor(
         &self,
         all_local_creatures: &[&Creature],
         all_species: &[&Specie],
-    ) -> Option<Vec<CoorUsize>> {
+    ) -> Option<AmountCoor> {
         let self_specie = &all_species[self.sid as usize];
-        let all_food_coor: Vec<CoorUsize> = match self_specie.dietarycategories {
+        let mut amount: usize = 0;
+        let closest_creature_coor = match self_specie.dietarycategories {
             DietaryCategories::Herbivorous => all_local_creatures
                 .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
-                    c.hp_left != 0
+                    if c.hp_left != 0
                         && c.pos != self.pos
                         && target_specie.trophic_level == TrophicLevel::Producer
                         && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                    {
+                        amount += 1;
+                        true
+                    } else {
+                        false
+                    }
                 })
-                .map(|c| c.pos)
-                .collect(),
-
+                .min_by_key(|c| c.pos.x + c.pos.y)
+                .map(|c| c.pos),
             DietaryCategories::Carnivorous => all_local_creatures
                 .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
-                    c.hp_left != 0
+                    if c.hp_left != 0
                         && target_specie.trophic_level != TrophicLevel::Producer
                         && self.sid != c.sid
                         && (self_specie.trophic_level == TrophicLevel::Top
                             || target_specie.trophic_level < self_specie.trophic_level)
                         && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                    {
+                        amount += 1;
+                        true
+                    } else {
+                        false
+                    }
                 })
-                .map(|c| c.pos)
-                .collect(),
+                .min_by_key(|c| c.pos.x + c.pos.y)
+                .map(|c| c.pos),
 
             DietaryCategories::Omnivorous => all_local_creatures
                 .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
-                    c.hp_left != 0
+                    if c.hp_left != 0
                         && self.sid != c.sid
                         && (self_specie.trophic_level == TrophicLevel::Top
                             || target_specie.trophic_level < self_specie.trophic_level)
                         && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                    {
+                        amount += 1;
+                        true
+                    } else {
+                        false
+                    }
                 })
-                .map(|c| c.pos)
-                .collect(),
-
+                .min_by_key(|c| c.pos.x + c.pos.y)
+                .map(|c| c.pos),
             _ => return None,
         };
-        if all_food_coor.is_empty() {
-            None
+        if let Some(ccc) = closest_creature_coor {
+            Some(AmountCoor { amount, coor: ccc })
         } else {
-            Some(all_food_coor)
+            None
         }
     }
-    fn scan_local_food(
+    fn get_food_amount_n_closest_coor(
         &self,
         all_local_creatures: &[&Creature],
         all_species: &[&Specie],
-    ) -> Option<Vec<CoorUsize>> {
+    ) -> Option<AmountCoor> {
         let self_specie = &all_species[self.sid as usize];
-        let all_food_coor: Vec<CoorUsize> = match self_specie.dietarycategories {
+        let mut amount: usize = 0;
+        let closest_food_coor = match self_specie.dietarycategories {
             DietaryCategories::Herbivorous => all_local_creatures
                 .iter()
                 .filter(|c| {
                     let target_specie = &all_species[c.sid as usize];
-                    c.hp_left == 0
+                    if c.hp_left == 0
                         && target_specie.trophic_level == TrophicLevel::Producer
                         && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                    {
+                        amount += 1;
+                        true
+                    } else {
+                        false
+                    }
                 })
-                .map(|c| c.pos)
-                .collect(),
-
+                .min_by_key(|c| c.pos.x + c.pos.y)
+                .map(|c| c.pos),
             DietaryCategories::Carnivorous => all_local_creatures
                 .iter()
                 .filter(|c| {
+                    amount += 1;
                     let target_specie = &all_species[c.sid as usize];
-                    c.hp_left == 0
+                    if c.hp_left == 0
                         && target_specie.trophic_level != TrophicLevel::Producer
                         && self.sid != c.sid
                         && (self_specie.trophic_level == TrophicLevel::Top
                             || target_specie.trophic_level < self_specie.trophic_level)
                         && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                    {
+                        amount += 1;
+                        true
+                    } else {
+                        false
+                    }
                 })
-                .map(|c| c.pos)
-                .collect(),
-
+                .min_by_key(|c| c.pos.x + c.pos.y)
+                .map(|c| c.pos),
             DietaryCategories::Omnivorous => all_local_creatures
                 .iter()
                 .filter(|c| {
+                    amount += 1;
                     let target_specie = &all_species[c.sid as usize];
-                    c.hp_left == 0
+                    if c.hp_left == 0
                         && self.sid != c.sid
                         && (self_specie.trophic_level == TrophicLevel::Top
                             || target_specie.trophic_level < self_specie.trophic_level)
                         && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                    {
+                        amount += 1;
+                        true
+                    } else {
+                        false
+                    }
                 })
-                .map(|c| c.pos)
-                .collect(),
-
+                .min_by_key(|c| c.pos.x + c.pos.y)
+                .map(|c| c.pos),
             _ => return None,
         };
-        if all_food_coor.is_empty() {
-            None
+        if let Some(cfc) = closest_food_coor {
+            Some(AmountCoor { amount, coor: cfc })
         } else {
-            Some(all_food_coor)
+            None
         }
     }
-    fn scan_local_kind(
+    fn get_kind_amount_n_closest_coor(
         &self,
         all_local_creatures: &[&Creature],
         all_species: &[&Specie],
-    ) -> Option<Vec<CoorUsize>> {
+    ) -> Option<AmountCoor> {
         let self_specie = &all_species[self.sid as usize];
-        let all_food_coor: Vec<CoorUsize> = all_local_creatures
+        let mut amount: usize = 0;
+        let closest_kind_coor = all_local_creatures
             .iter()
             .filter(|c| {
-                c.hp_left != 0
+                if c.hp_left != 0
                     && c.pos != self.pos
                     && c.sid == self.sid
                     && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                {
+                    amount += 1;
+                    true
+                } else {
+                    false
+                }
             })
-            .map(|c| c.pos)
-            .collect();
-        if all_food_coor.is_empty() {
-            None
+            .min_by_key(|c| c.pos.x + c.pos.y)
+            .map(|c| c.pos);
+        if let Some(coor) = closest_kind_coor {
+            Some(AmountCoor { amount, coor })
         } else {
-            Some(all_food_coor)
+            None
         }
     }
     fn scan_local_threaten(
@@ -471,35 +518,6 @@ impl Creature {
             Some(all_food_coor)
         }
     }
-    fn get_nearby_creature(
-        &self,
-        target_list: &Vec<CoorUsize>,
-        map: &gen_map::GameMap,
-    ) -> Option<CoorUsize> {
-        const ALL_DIR: [CoorIsize; 8] = [
-            CoorIsize { x: 0, y: 1 },
-            CoorIsize { x: 0, y: -1 },
-            CoorIsize { x: 1, y: 0 },
-            CoorIsize { x: -1, y: 0 },
-            CoorIsize { x: 1, y: 1 },
-            CoorIsize { x: -1, y: -1 },
-            CoorIsize { x: 1, y: -1 },
-            CoorIsize { x: -1, y: 1 },
-        ];
-        for i in 0..ALL_DIR.len() {
-            let Some(new_coor) = (self.pos.to_coor_isize())
-                .and_then(|c| c + ALL_DIR[i])
-                .and_then(|c| c.to_coor_usize())
-                .filter(|c| c.x < map.width && c.y < map.height)
-            else {
-                continue;
-            };
-            if target_list.contains(&new_coor) {
-                return Some(new_coor);
-            }
-        }
-        None
-    }
     fn is_moveable(&self, map: &gen_map::GameMap) -> bool {
         const ALL_DIR: [CoorIsize; 8] = [
             CoorIsize { x: 0, y: 1 },
@@ -524,61 +542,6 @@ impl Creature {
             }
         }
         false
-    }
-    fn is_able_to_eat(
-        &self,
-        all_food: &Vec<CoorUsize>,
-        map: &gen_map::GameMap,
-    ) -> Option<ActorMovement> {
-        if let Some(a) = self.get_nearby_creature(all_food, map) {
-            Some(ActorMovement::new(
-                self.pos,
-                crate::little_life_sim::Movement::Eat,
-                Some(a),
-            ))
-        } else {
-            None
-        }
-    }
-    fn is_able_to_atk(
-        &self,
-        all_eatable_animals: &Vec<CoorUsize>,
-        map: &gen_map::GameMap,
-    ) -> Option<ActorMovement> {
-        self.get_nearby_creature(all_eatable_animals, map)
-            .map(|target_coor| {
-                ActorMovement::new(
-                    self.pos,
-                    crate::little_life_sim::Movement::Atk,
-                    Some(target_coor),
-                )
-            })
-    }
-    fn is_able_to_mating(
-        &self,
-        all_kinds: &Vec<CoorUsize>,
-        map: &gen_map::GameMap,
-    ) -> Option<ActorMovement> {
-        if self.mating_cold_down != 0
-            || self.gender == Male
-            || self.get_nearby_creature(all_kinds, map).is_none()
-        {
-            return None;
-        }
-        (self.pos.to_coor_isize())
-            .and_then(|c| {
-                c + CoorIsize::new(
-                    rand::random_range(-1_i8..2) as isize,
-                    rand::random_range(-1_i8..2) as isize,
-                )
-            })
-            .map(|c| {
-                ActorMovement::new(
-                    self.pos,
-                    crate::little_life_sim::Movement::Mating,
-                    c.to_coor_usize(),
-                )
-            })
     }
     pub fn update(&mut self, all_species: &[&Specie], map: &gen_map::GameMap) {
         self.energy_left = self.energy_left.saturating_sub(1);
@@ -693,23 +656,23 @@ impl Creature {
                 return None;
             }
         };
-        let all_food = if self.energy_left
+        let food = if self.energy_left
             <= (all_species[self.sid as usize].max_energy as f32 / 1.2).round() as usize
             && rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate
         {
-            self.scan_local_food(&all_local_creatures, all_species)
+            self.get_food_amount_n_closest_coor(&all_local_creatures, all_species)
         } else {
             None
         };
-        let all_eatale_animals = if self.energy_left
+        let eatale_animals = if self.energy_left
             <= (all_species[self.sid as usize].max_energy as f32 / 1.5).round() as usize
             && rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate
         {
-            self.scan_local_eatable_animals(&all_local_creatures, all_species)
+            self.get_eatable_animals_amount_n_closest_coor(&all_local_creatures, all_species)
         } else {
             None
         };
-        let all_kinds = if (self.energy_left
+        let kinds = if (self.energy_left
             < (all_species[self.sid as usize].max_energy as f32 / 2.5).round() as usize
             || self.mating_cold_down
                 > (all_species[self.sid as usize].max_mating_cold_down as f32 / 1.5).round()
@@ -718,47 +681,79 @@ impl Creature {
         {
             None
         } else {
-            self.scan_local_kind(&all_local_creatures, all_species)
+            self.get_kind_amount_n_closest_coor(&all_local_creatures, all_species)
         };
-        let all_enemies = self.scan_local_threaten(&all_local_creatures, all_species);
+        let enemies = self.scan_local_threaten(&all_local_creatures, all_species);
         let mut good_weight: usize = 0;
         let mut bad_weight: usize = 0;
-        if let Some(have_food) = &all_food {
-            good_weight += have_food.len();
+        if let Some(have_food) = &food {
+            good_weight += have_food.amount;
         }
-        if let Some(have_eatable_animals) = &all_eatale_animals {
-            good_weight += have_eatable_animals.len();
+        if let Some(have_eatable_animals) = &eatale_animals {
+            good_weight += have_eatable_animals.amount;
         }
-        if let Some(have_kind) = &all_kinds {
-            good_weight += have_kind.len();
+        if let Some(have_kind) = &kinds {
+            good_weight += have_kind.amount;
         }
-        if let Some(have_enemy) = &all_enemies {
+        if let Some(have_enemy) = &enemies {
             bad_weight = have_enemy.len();
         }
         good_weight *= all_species[self.sid as usize].detect_positive_range;
         bad_weight *= all_species[self.sid as usize].detect_negative_range;
         match rand::random_range(0..=(good_weight + bad_weight)) {
             a if a <= good_weight => {
-                Some(self.get_movement_good_weight(all_food, all_kinds, all_eatale_animals, map))
+                Some(self.get_movement_good_weight(&food, &kinds, &eatale_animals))
             }
-            a if a > good_weight => Some(self.get_movement_bad_weight(all_enemies)),
+            a if a > good_weight => Some(self.get_movement_bad_weight(enemies)),
             _ => Some(self.random_move()),
         }
     }
-    fn get_nearby_good_creature(
+    fn get_movement_nearby_good_creature(
         &self,
-        all_food: &Option<Vec<CoorUsize>>,
-        all_kinds: &Option<Vec<CoorUsize>>,
-        all_eatale_animals: &Option<Vec<CoorUsize>>,
-        map: &gen_map::GameMap,
+        food: &Option<CoorUsize>,
+        kinds: &Option<CoorUsize>,
+        eatale_animals: &Option<CoorUsize>,
     ) -> Option<ActorMovement> {
-        let go_eat = all_food.as_ref().and_then(|c| self.is_able_to_eat(&c, map));
-        let go_mating = all_kinds
-            .as_ref()
-            .and_then(|c| self.is_able_to_mating(&c, map));
-        let go_atk_food = all_eatale_animals
-            .as_ref()
-            .and_then(|c| self.is_able_to_atk(&c, map));
+        let go_eat = if food.is_some_and(|coor| {
+            let diff_coor = self.pos.abs_usize(coor);
+            diff_coor.x == 1 || diff_coor.y == 1
+        }) {
+            Some(ActorMovement::new(self.pos, Eat, *food))
+        } else {
+            None
+        };
+
+        let go_mating = if kinds.is_some_and(|coor| {
+            let diff_coor = self.pos.abs_usize(coor);
+            diff_coor.x == 1 || diff_coor.y == 1
+        }) {
+            if let Some(new_coor) = self
+                .pos
+                .to_coor_isize()
+                .and_then(|coor| {
+                    coor + CoorIsize::new(
+                        random_range(-1_i8..2) as isize,
+                        random_range(-1_i8..2) as isize,
+                    )
+                })
+                .and_then(|c| c.to_coor_usize())
+            {
+                Some(ActorMovement::new(self.pos, Eat, Some(new_coor)))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let go_atk_food = if eatale_animals.is_some_and(|coor| {
+            let diff_coor = self.pos.abs_usize(coor);
+            diff_coor.x == 1 || diff_coor.y == 1
+        }) {
+            Some(ActorMovement::new(self.pos, Atk, *eatale_animals))
+        } else {
+            None
+        };
+
         let mut all_nearby: [Option<ActorMovement>; 3] = [None; 3];
         let mut counter = 0;
         for a in [go_eat, go_mating, go_atk_food].into_iter().flatten() {
@@ -773,45 +768,39 @@ impl Creature {
     }
     fn get_movement_good_weight(
         &self,
-        all_food: Option<Vec<CoorUsize>>,
-        all_kinds: Option<Vec<CoorUsize>>,
-        all_eatale_animals: Option<Vec<CoorUsize>>,
-        map: &gen_map::GameMap,
+        food: &Option<AmountCoor>,
+        kinds: &Option<AmountCoor>,
+        eatale_animals: &Option<AmountCoor>,
     ) -> ActorMovement {
-        let mut all_creatures: Vec<CoorUsize> = Vec::new();
-        if let Some(foods) = all_food.as_ref() {
-            all_creatures.extend(foods);
+        let mut all_creatures = [None; 3];
+        let mut count = 0;
+        if let Some(foods) = food.as_ref() {
+            all_creatures[count] = Some(foods.coor);
+            count += 1;
         }
-        if let Some(kinds) = all_kinds.as_ref() {
-            all_creatures.extend(kinds);
+        if let Some(kinds) = kinds.as_ref() {
+            all_creatures[count] = Some(kinds.coor);
+            count += 1;
         }
-        if let Some(eatable) = all_eatale_animals.as_ref() {
-            all_creatures.extend(eatable);
+        if let Some(eatable) = eatale_animals.as_ref() {
+            all_creatures[count] = Some(eatable.coor);
+            count += 1;
         }
-        if all_creatures.len() == 0 {
+        if count == 0 {
             return self.random_move();
         }
-        if let Some(nearby_movement) =
-            self.get_nearby_good_creature(&all_food, &all_kinds, &all_eatale_animals, map)
-        {
+        if let Some(nearby_movement) = self.get_movement_nearby_good_creature(
+            &all_creatures[0],
+            &all_creatures[1],
+            &all_creatures[2],
+        ) {
             return nearby_movement;
         }
-        if let Some(new_coor) = all_creatures
-            .iter()
-            .min_by_key(|&&any_coor| {
-                let diff = self.pos.abs_usize(any_coor);
-                diff.x + diff.y
-            })
-            .and_then(|&min_coor| min_coor.to_coor_isize())
-            .and_then(|min_coor_isize| self.pos.vector_to(min_coor_isize))
-            .and_then(|final_dir| {
-                self.pos
-                    .to_coor_isize()
-                    .and_then(|self_pos_isize| self_pos_isize + final_dir)
-            })
-            .and_then(|final_coor| final_coor.to_coor_usize())
-        {
-            return ActorMovement::new(self.pos, Walk, Some(new_coor));
+        if let Some(new_coor) = all_creatures.iter().flatten().min_by_key(|&&coor| {
+            let diff_coor = self.pos.abs_usize(coor);
+            diff_coor.x + diff_coor.y
+        }) {
+            return ActorMovement::new(self.pos, Walk, Some(*new_coor));
         }
         return self.random_move();
     }
