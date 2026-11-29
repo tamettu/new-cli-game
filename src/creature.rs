@@ -325,190 +325,156 @@ impl Creature {
         all_local_creatures: &[&Creature],
         all_species: &[&Specie],
     ) -> Option<AmountCoor> {
+        if all_local_creatures.len() == 0 {
+            return None;
+        }
         let self_specie = &all_species[self.sid as usize];
         let mut amount: usize = 0;
-        let closest_creature_coor = match self_specie.dietarycategories {
-            DietaryCategories::Herbivorous => all_local_creatures
-                .iter()
-                .filter(|c| {
-                    let target_specie = &all_species[c.sid as usize];
-                    if c.hp_left != 0
-                        && c.pos != self.pos
-                        && target_specie.trophic_level == TrophicLevel::Producer
-                        && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
-                    {
-                        amount += 1;
-                        true
-                    } else {
-                        false
-                    }
-                })
-                .min_by_key(|c| {
-                    let diff_coor = self.pos.abs_usize(c.pos);
-                    diff_coor.x + diff_coor.y
-                })
-                .map(|c| c.pos),
-            DietaryCategories::Carnivorous => all_local_creatures
-                .iter()
-                .filter(|c| {
-                    let target_specie = &all_species[c.sid as usize];
-                    if c.hp_left != 0
-                        && target_specie.trophic_level != TrophicLevel::Producer
-                        && self.sid != c.sid
-                        && (self_specie.trophic_level == TrophicLevel::Top
-                            || target_specie.trophic_level < self_specie.trophic_level)
-                        && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
-                    {
-                        amount += 1;
-                        true
-                    } else {
-                        false
-                    }
-                })
-                .min_by_key(|c| {
-                    let diff_coor = self.pos.abs_usize(c.pos);
-                    diff_coor.x + diff_coor.y
-                })
-                .map(|c| c.pos),
-
-            DietaryCategories::Omnivorous => all_local_creatures
-                .iter()
-                .filter(|c| {
-                    let target_specie = &all_species[c.sid as usize];
-                    if c.hp_left != 0
-                        && self.sid != c.sid
-                        && (self_specie.trophic_level == TrophicLevel::Top
-                            || target_specie.trophic_level < self_specie.trophic_level)
-                        && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
-                    {
-                        amount += 1;
-                        true
-                    } else {
-                        false
-                    }
-                })
-                .min_by_key(|c| {
-                    let diff_coor = self.pos.abs_usize(c.pos);
-                    diff_coor.x + diff_coor.y
-                })
-                .map(|c| c.pos),
-            _ => return None,
+        let mut min_range = 0;
+        let mut min_coor = None;
+        let mut add_amount_n_update_min = |target_pos| {
+            amount += 1;
+            let diff_coor = self.pos.abs_usize(target_pos);
+            let range = diff_coor.x + diff_coor.y;
+            if min_coor.is_none() {
+                min_range = range;
+                min_coor = Some(target_pos);
+            } else if range < min_range {
+                min_range = range;
+                min_coor = Some(target_pos);
+            }
         };
-        if let Some(ccc) = closest_creature_coor {
-            Some(AmountCoor { amount, coor: ccc })
-        } else {
-            None
+        match self_specie.dietarycategories {
+            DietaryCategories::Herbivorous => all_local_creatures.iter().for_each(|c| {
+                let target_specie = &all_species[c.sid as usize];
+                if c.hp_left != 0
+                    && c.pos != self.pos
+                    && target_specie.trophic_level == TrophicLevel::Producer
+                    && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                {
+                    add_amount_n_update_min(c.pos)
+                }
+            }),
+            DietaryCategories::Carnivorous => all_local_creatures.iter().for_each(|c| {
+                let target_specie = &all_species[c.sid as usize];
+                if c.hp_left != 0
+                    && target_specie.trophic_level != TrophicLevel::Producer
+                    && self.sid != c.sid
+                    && (self_specie.trophic_level == TrophicLevel::Top
+                        || target_specie.trophic_level < self_specie.trophic_level)
+                    && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                {
+                    add_amount_n_update_min(c.pos)
+                }
+            }),
+            DietaryCategories::Omnivorous => all_local_creatures.iter().for_each(|c| {
+                let target_specie = &all_species[c.sid as usize];
+                if c.hp_left != 0
+                    && self.sid != c.sid
+                    && (self_specie.trophic_level == TrophicLevel::Top
+                        || target_specie.trophic_level < self_specie.trophic_level)
+                    && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                {
+                    add_amount_n_update_min(c.pos)
+                }
+            }),
+            _ => return None,
         }
+        min_coor.map(|coor| AmountCoor { amount, coor })
     }
     fn get_food_amount_n_closest_coor(
         &self,
         all_local_creatures: &[&Creature],
         all_species: &[&Specie],
     ) -> Option<AmountCoor> {
+        if all_local_creatures.len() == 0 {
+            return None;
+        }
         let self_specie = &all_species[self.sid as usize];
         let mut amount: usize = 0;
-        let closest_food_coor = match self_specie.dietarycategories {
-            DietaryCategories::Herbivorous => all_local_creatures
-                .iter()
-                .filter(|c| {
-                    let target_specie = &all_species[c.sid as usize];
-                    if c.hp_left == 0
-                        && target_specie.trophic_level == TrophicLevel::Producer
-                        && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
-                    {
-                        amount += 1;
-                        true
-                    } else {
-                        false
-                    }
-                })
-                .min_by_key(|c| {
-                    let diff_coor = self.pos.abs_usize(c.pos);
-                    diff_coor.x + diff_coor.y
-                })
-                .map(|c| c.pos),
-            DietaryCategories::Carnivorous => all_local_creatures
-                .iter()
-                .filter(|c| {
-                    let target_specie = &all_species[c.sid as usize];
-                    if c.hp_left == 0
-                        && target_specie.trophic_level != TrophicLevel::Producer
-                        && self.sid != c.sid
-                        && (self_specie.trophic_level == TrophicLevel::Top
-                            || target_specie.trophic_level < self_specie.trophic_level)
-                        && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
-                    {
-                        amount += 1;
-                        true
-                    } else {
-                        false
-                    }
-                })
-                .min_by_key(|c| {
-                    let diff_coor = self.pos.abs_usize(c.pos);
-                    diff_coor.x + diff_coor.y
-                })
-                .map(|c| c.pos),
-            DietaryCategories::Omnivorous => all_local_creatures
-                .iter()
-                .filter(|c| {
-                    let target_specie = &all_species[c.sid as usize];
-                    if c.hp_left == 0
-                        && self.sid != c.sid
-                        && (self_specie.trophic_level == TrophicLevel::Top
-                            || target_specie.trophic_level < self_specie.trophic_level)
-                        && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
-                    {
-                        amount += 1;
-                        true
-                    } else {
-                        false
-                    }
-                })
-                .min_by_key(|coor| {
-                    let diff_coor = self.pos.abs_usize(coor.pos);
-                    diff_coor.x + diff_coor.y
-                })
-                .map(|c| c.pos),
-            _ => return None,
+        let mut min_range = 0;
+        let mut min_coor = None;
+        let mut add_amount_n_update_min = |target_pos| {
+            amount += 1;
+            let diff_coor = self.pos.abs_usize(target_pos);
+            let range = diff_coor.x + diff_coor.y;
+            if min_coor.is_none() {
+                min_range = range;
+                min_coor = Some(target_pos);
+            } else if range < min_range {
+                min_range = range;
+                min_coor = Some(target_pos);
+            }
         };
-        if let Some(cfc) = closest_food_coor {
-            Some(AmountCoor { amount, coor: cfc })
-        } else {
-            None
+        match self_specie.dietarycategories {
+            DietaryCategories::Herbivorous => all_local_creatures.iter().for_each(|c| {
+                let target_specie = &all_species[c.sid as usize];
+                if c.hp_left == 0
+                    && target_specie.trophic_level == TrophicLevel::Producer
+                    && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                {
+                    add_amount_n_update_min(c.pos);
+                }
+            }),
+            DietaryCategories::Carnivorous => all_local_creatures.iter().for_each(|c| {
+                let target_specie = &all_species[c.sid as usize];
+                if c.hp_left == 0
+                    && target_specie.trophic_level != TrophicLevel::Producer
+                    && self.sid != c.sid
+                    && (self_specie.trophic_level == TrophicLevel::Top
+                        || target_specie.trophic_level < self_specie.trophic_level)
+                    && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                {
+                    add_amount_n_update_min(c.pos);
+                }
+            }),
+            DietaryCategories::Omnivorous => all_local_creatures.iter().for_each(|c| {
+                let target_specie = &all_species[c.sid as usize];
+                if c.hp_left == 0
+                    && self.sid != c.sid
+                    && (self_specie.trophic_level == TrophicLevel::Top
+                        || target_specie.trophic_level < self_specie.trophic_level)
+                    && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+                {
+                    add_amount_n_update_min(c.pos);
+                }
+            }),
+
+            _ => return None,
         }
+        min_coor.map(|coor| AmountCoor { amount, coor })
     }
     fn get_kind_amount_n_closest_coor(
         &self,
         all_local_creatures: &[&Creature],
         all_species: &[&Specie],
     ) -> Option<AmountCoor> {
+        if all_local_creatures.len() == 0 {
+            return None;
+        }
+        let mut min_range = 0;
+        let mut min_coor = None;
         let self_specie = &all_species[self.sid as usize];
         let mut amount: usize = 0;
-        let closest_kind_coor = all_local_creatures
-            .iter()
-            .filter(|c| {
-                if c.hp_left != 0
-                    && c.pos != self.pos
-                    && c.sid == self.sid
-                    && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
-                {
-                    amount += 1;
-                    true
-                } else {
-                    false
-                }
-            })
-            .min_by_key(|c| {
+        all_local_creatures.iter().for_each(|c| {
+            if c.hp_left != 0
+                && c.pos != self.pos
+                && c.sid == self.sid
+                && self.is_target_in_range(c.pos, self_specie.detect_positive_range)
+            {
+                amount += 1;
                 let diff_coor = self.pos.abs_usize(c.pos);
-                diff_coor.x + diff_coor.y
-            })
-            .map(|c| c.pos);
-        if let Some(coor) = closest_kind_coor {
-            Some(AmountCoor { amount, coor })
-        } else {
-            None
-        }
+                let range = diff_coor.x + diff_coor.y;
+                if min_coor.is_none() {
+                    min_range = range;
+                    min_coor = Some(c.pos);
+                } else if range < min_range {
+                    min_range = range;
+                    min_coor = Some(c.pos);
+                }
+            }
+        });
+        min_coor.map(|coor| AmountCoor { amount, coor })
     }
     fn scan_local_threaten(
         &self,
