@@ -343,7 +343,10 @@ impl Creature {
                         false
                     }
                 })
-                .min_by_key(|c| c.pos.x + c.pos.y)
+                .min_by_key(|c| {
+                    let diff_coor = self.pos.abs_usize(c.pos);
+                    diff_coor.x + diff_coor.y
+                })
                 .map(|c| c.pos),
             DietaryCategories::Carnivorous => all_local_creatures
                 .iter()
@@ -362,7 +365,10 @@ impl Creature {
                         false
                     }
                 })
-                .min_by_key(|c| c.pos.x + c.pos.y)
+                .min_by_key(|c| {
+                    let diff_coor = self.pos.abs_usize(c.pos);
+                    diff_coor.x + diff_coor.y
+                })
                 .map(|c| c.pos),
 
             DietaryCategories::Omnivorous => all_local_creatures
@@ -381,7 +387,10 @@ impl Creature {
                         false
                     }
                 })
-                .min_by_key(|c| c.pos.x + c.pos.y)
+                .min_by_key(|c| {
+                    let diff_coor = self.pos.abs_usize(c.pos);
+                    diff_coor.x + diff_coor.y
+                })
                 .map(|c| c.pos),
             _ => return None,
         };
@@ -413,7 +422,10 @@ impl Creature {
                         false
                     }
                 })
-                .min_by_key(|c| c.pos.x + c.pos.y)
+                .min_by_key(|c| {
+                    let diff_coor = self.pos.abs_usize(c.pos);
+                    diff_coor.x + diff_coor.y
+                })
                 .map(|c| c.pos),
             DietaryCategories::Carnivorous => all_local_creatures
                 .iter()
@@ -432,7 +444,10 @@ impl Creature {
                         false
                     }
                 })
-                .min_by_key(|c| c.pos.x + c.pos.y)
+                .min_by_key(|c| {
+                    let diff_coor = self.pos.abs_usize(c.pos);
+                    diff_coor.x + diff_coor.y
+                })
                 .map(|c| c.pos),
             DietaryCategories::Omnivorous => all_local_creatures
                 .iter()
@@ -484,7 +499,10 @@ impl Creature {
                     false
                 }
             })
-            .min_by_key(|c| c.pos.x + c.pos.y)
+            .min_by_key(|c| {
+                let diff_coor = self.pos.abs_usize(c.pos);
+                diff_coor.x + diff_coor.y
+            })
             .map(|c| c.pos);
         if let Some(coor) = closest_kind_coor {
             Some(AmountCoor { amount, coor })
@@ -639,23 +657,7 @@ impl Creature {
             sorted_creatures,
             longer_range,
         ) else {
-            if let Some(random_step) = (self.pos.to_coor_isize())
-                .and_then(|c| {
-                    c + CoorIsize::new(
-                        rand::random_range(-1_i8..2_i8) as isize,
-                        rand::random_range(-1_i8..2_i8) as isize,
-                    )
-                })
-                .and_then(|c| Some(c.to_coor_usize()))
-            {
-                return Some(ActorMovement::new(
-                    self.pos,
-                    crate::little_life_sim::Movement::Walk,
-                    random_step,
-                ));
-            } else {
-                return None;
-            }
+            return Some(self.random_move());
         };
         let food = if self.energy_left
             <= (all_species[self.sid as usize].max_energy as f32 / 1.2).round() as usize
@@ -717,7 +719,7 @@ impl Creature {
     ) -> Option<ActorMovement> {
         let go_eat = if food.is_some_and(|coor| {
             let diff_coor = self.pos.abs_usize(coor);
-            diff_coor.x == 1 || diff_coor.y == 1
+            diff_coor.x + diff_coor.y != 0 && diff_coor.x < 2 && diff_coor.y < 2
         }) {
             Some(ActorMovement::new(self.pos, Eat, *food))
         } else {
@@ -726,7 +728,7 @@ impl Creature {
 
         let go_mating = if kinds.is_some_and(|coor| {
             let diff_coor = self.pos.abs_usize(coor);
-            diff_coor.x == 1 || diff_coor.y == 1
+            diff_coor.x + diff_coor.y != 0 && diff_coor.x < 2 && diff_coor.y < 2
         }) {
             if let Some(new_coor) = self
                 .pos
@@ -748,7 +750,7 @@ impl Creature {
         };
         let go_atk_food = if eatale_animals.is_some_and(|coor| {
             let diff_coor = self.pos.abs_usize(coor);
-            diff_coor.x == 1 || diff_coor.y == 1
+            diff_coor.x + diff_coor.y != 0 && diff_coor.x < 2 && diff_coor.y < 2
         }) {
             Some(ActorMovement::new(self.pos, Atk, *eatale_animals))
         } else {
