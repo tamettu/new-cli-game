@@ -1,5 +1,5 @@
 use crate::config::{self};
-use crate::creature::Gender::Male;
+use crate::creature::Gender::{Female, Male};
 use crate::creature::TrophicLevel::Producer;
 use crate::game_tools::CoorUsize;
 use crate::game_tools::{self, CoorIsize};
@@ -726,10 +726,12 @@ impl Creature {
             None
         };
 
-        let go_mating = if kinds.is_some_and(|coor| {
-            let diff_coor = self.pos.abs_usize(coor);
-            diff_coor.x + diff_coor.y != 0 && diff_coor.x < 2 && diff_coor.y < 2
-        }) {
+        let go_mating = if self.mating_cold_down == 0
+            && self.gender == Female
+            && kinds.is_some_and(|coor| {
+                let diff_coor = self.pos.abs_usize(coor);
+                diff_coor.x + diff_coor.y != 0 && diff_coor.x < 2 && diff_coor.y < 2
+            }) {
             if let Some(new_coor) = self
                 .pos
                 .to_coor_isize()
@@ -775,6 +777,9 @@ impl Creature {
         kinds: &Option<AmountCoor>,
         eatale_animals: &Option<AmountCoor>,
     ) -> ActorMovement {
+        let Some(self_pos_isize) = self.pos.to_coor_isize() else {
+            return self.random_move();
+        };
         let mut all_creatures = [None; 3];
         let mut count = 0;
         if let Some(foods) = food.as_ref() {
@@ -799,11 +804,19 @@ impl Creature {
         ) {
             return nearby_movement;
         }
-        if let Some(new_coor) = all_creatures.iter().flatten().min_by_key(|&&coor| {
-            let diff_coor = self.pos.abs_usize(coor);
-            diff_coor.x + diff_coor.y
-        }) {
-            return ActorMovement::new(self.pos, Walk, Some(*new_coor));
+        if let Some(new_coor) = all_creatures
+            .iter()
+            .flatten()
+            .min_by_key(|&&coor| {
+                let diff_coor = self.pos.abs_usize(coor);
+                diff_coor.x + diff_coor.y
+            })
+            .and_then(|c| c.to_coor_isize())
+            .and_then(|c| self.pos.vector_to(c))
+            .and_then(|dir| self_pos_isize + dir)
+            .and_then(|coor| coor.to_coor_usize())
+        {
+            return ActorMovement::new(self.pos, Walk, Some(new_coor));
         }
         return self.random_move();
     }
