@@ -4,7 +4,7 @@ use crate::creature::TrophicLevel::Producer;
 use crate::game_tools::CoorUsize;
 use crate::game_tools::{self, CoorIsize};
 use crate::gen_map::{self};
-use crate::little_life_sim::Movement::{Atk, Eat, Walk};
+use crate::little_life_sim::Movement::{Atk, Eat, Mating, Walk};
 use crate::little_life_sim::{ActorMovement, Movement};
 use rand::random_range;
 use rayon::iter::IntoParallelRefIterator;
@@ -418,7 +418,6 @@ impl Creature {
             DietaryCategories::Carnivorous => all_local_creatures
                 .iter()
                 .filter(|c| {
-                    amount += 1;
                     let target_specie = &all_species[c.sid as usize];
                     if c.hp_left == 0
                         && target_specie.trophic_level != TrophicLevel::Producer
@@ -438,7 +437,6 @@ impl Creature {
             DietaryCategories::Omnivorous => all_local_creatures
                 .iter()
                 .filter(|c| {
-                    amount += 1;
                     let target_specie = &all_species[c.sid as usize];
                     if c.hp_left == 0
                         && self.sid != c.sid
@@ -452,7 +450,10 @@ impl Creature {
                         false
                     }
                 })
-                .min_by_key(|c| c.pos.x + c.pos.y)
+                .min_by_key(|coor| {
+                    let diff_coor = self.pos.abs_usize(coor.pos);
+                    diff_coor.x + diff_coor.y
+                })
                 .map(|c| c.pos),
             _ => return None,
         };
@@ -738,7 +739,7 @@ impl Creature {
                 })
                 .and_then(|c| c.to_coor_usize())
             {
-                Some(ActorMovement::new(self.pos, Eat, Some(new_coor)))
+                Some(ActorMovement::new(self.pos, Mating, Some(new_coor)))
             } else {
                 None
             }
