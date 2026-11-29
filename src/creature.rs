@@ -160,14 +160,13 @@ impl Creature {
     }
     fn scan_area_leader<'a>(
         &self,
+        self_index: usize,
         map_width: usize,
         map_height: usize,
         whole_map: &'a [Option<Creature>],
         sort_creatures: &[&'a Creature],
         range: usize,
-        index_sort_creatures: &HashMap<CoorUsize, usize>,
     ) -> Option<Vec<&'a Creature>> {
-        let self_index = index_sort_creatures.get(&self.pos).unwrap();
         let half_range_1d = ((range * range) as f32 / 1.63).round() as usize;
         let is_left_too_tight = (self_index.checked_sub(half_range_1d))
             .and_then(|c| sort_creatures.get(c))
@@ -181,20 +180,24 @@ impl Creature {
         if is_left_too_tight && is_right_too_tight {
             self.scan_area_when_dense(map_width, map_height, whole_map, range)
         } else {
-            self.scan_area_when_sparse(sort_creatures, index_sort_creatures, range)
+            self.scan_area_when_sparse(self_index, sort_creatures, range)
         }
     }
     fn scan_area_when_sparse<'a>(
         &self,
+        self_index: usize,
         sort_creatures: &[&'a Creature],
-        index_sort_creatures: &HashMap<CoorUsize, usize>,
         range: usize,
     ) -> Option<Vec<&'a Creature>> {
-        let self_index = index_sort_creatures
-            .get(&self.pos)
-            .expect("Bro what the hell you didnt put your self inside!?");
-        let mut l_index = *self_index;
-        let mut r_index = *self_index;
+        let mut l_index = self_index.saturating_sub(1);
+        let mut r_index = {
+            let a = self_index.saturating_add(1);
+            if a >= sort_creatures.len() {
+                self_index
+            } else {
+                a
+            }
+        };
         let mut all_target: Vec<&Creature> = vec![];
         loop {
             if self.is_target_in_range(sort_creatures[l_index].pos, range) {
@@ -620,11 +623,11 @@ impl Creature {
     }
     pub fn get_movement_leader(
         &self,
+        self_index: usize,
         all_species: &[&Specie],
         map: &gen_map::GameMap,
         whole_map: &[Option<Creature>],
         sorted_creatures: &[&Creature],
-        index_sort_creatures: &HashMap<CoorUsize, usize>,
     ) -> Option<ActorMovement> {
         if self.energy_left == 0 && self.hp_left == 0 {
             return Some(ActorMovement::new(
@@ -665,12 +668,12 @@ impl Creature {
             all_species[self.sid as usize].detect_negative_range
         };
         let Some(all_local_creatures) = self.scan_area_leader(
+            self_index,
             map.width,
             map.height,
             whole_map,
             sorted_creatures,
             longer_range,
-            index_sort_creatures,
         ) else {
             if let Some(random_step) = (self.pos.to_coor_isize())
                 .and_then(|c| {

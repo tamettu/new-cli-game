@@ -5,6 +5,7 @@ use std::time::Duration;
 use minifb::Icon::Buffer;
 use minifb::Window;
 use minifb::WindowOptions;
+use rayon::iter::IndexedParallelIterator;
 use rayon::iter::IntoParallelRefIterator;
 use rayon::iter::IntoParallelRefMutIterator;
 use rayon::iter::ParallelIterator;
@@ -222,20 +223,16 @@ impl SimulationMap {
             .for_each(|c| c.update(&ref_species, &self.sim_map));
         let mut creatures = self.get_creatures_only();
         creatures.sort_unstable_by_key(|&c| (c.pos.y, c.pos.x));
-        let index_sort_creatures: HashMap<CoorUsize, usize> = creatures
-            .iter()
-            .enumerate()
-            .map(|(i, &c)| (c.pos, i))
-            .collect();
         let actions: Vec<ActorMovement> = creatures
             .par_iter()
-            .filter_map(|c| {
-                c.get_movement_leader(
+            .enumerate()
+            .filter_map(|(index, creature)| {
+                creature.get_movement_leader(
+                    index,
                     &ref_species,
                     &self.sim_map,
                     &self.creatures,
                     &creatures,
-                    &index_sort_creatures,
                 )
             })
             .collect();
@@ -345,7 +342,7 @@ pub fn main(
             logln_tamettu("log.txt", "");
         }
         // sim_map.sim_map.show_map_without_case();
-        sim_map.show_gui(&mut window);
+        // sim_map.show_gui(&mut window);
         // thread::sleep(rest_time);
         sim_map.update(&ref_species);
     }
