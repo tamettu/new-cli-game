@@ -332,17 +332,29 @@ pub fn main(
         if log_counter == how_long_log_once {
             log_counter = 0;
             let mut species_amount: Vec<usize> = vec![0; species.len()];
-            sim_map
-                .get_creatures_only()
-                .iter()
-                .for_each(|cs| species_amount[cs.sid as usize] += 1);
+            let mut species_amount_dead: Vec<usize> = vec![0; species.len()];
+            sim_map.get_creatures_only().iter().for_each(|cs| {
+                species_amount[cs.sid as usize] += 1;
+                if cs.hp_left == 0 {
+                    species_amount_dead[cs.sid as usize] += 1
+                }
+            });
             species_amount
                 .iter()
                 .enumerate()
                 .for_each(|(index, amount)| {
                     log_tamettu(
                         "log.txt",
-                        &format!("{} {}|", species[index].trophic_level as usize, amount),
+                        &format!(
+                            "{} {}{}|",
+                            species[index].trophic_level as usize,
+                            amount,
+                            if species_amount_dead[index] == 0 {
+                                "".to_string()
+                            } else {
+                                format!("({})", species_amount_dead[index])
+                            }
+                        ),
                     )
                 });
             logln_tamettu("log.txt", "");
