@@ -253,24 +253,15 @@ impl Creature {
         whole_map: &'a [Option<Creature>],
         all_target_place: &mut Vec<&'a Creature>,
     ) {
-        let left_x = curr_coor.x - curr_coor.x.saturating_sub(detect_range);
-        let right_x = if curr_coor.x.saturating_add(detect_range) >= map_width - 1 {
-            map_width - 1 - curr_coor.x
-        } else {
-            detect_range
-        };
-        for x in 1..(left_x + 1) {
-            let new_coor = CoorUsize::new(curr_coor.x - x, curr_coor.y);
-            if let Some(Some(k)) = whole_map.get(new_coor.to_index(map_width)) {
-                all_target_place.push(k);
-            }
+        let curr_pos_1d = curr_coor.to_index(map_width);
+        let curr_y_in_1d = curr_pos_1d - curr_coor.x;
+        let left_x = curr_y_in_1d + curr_coor.x.saturating_sub(detect_range);
+        let right_x = curr_y_in_1d + curr_coor.x.saturating_add(detect_range).min(map_width - 1);
+        if let Some(left) = whole_map.get(left_x..curr_pos_1d) {
+            all_target_place.extend(left.iter().flatten());
         }
-        for x in 1..(right_x + 1) {
-            let bottom_x = curr_coor.x + x;
-            let new_coor = CoorUsize::new(bottom_x, curr_coor.y);
-            if let Some(Some(k)) = whole_map.get(new_coor.to_index(map_width)) {
-                all_target_place.push(k);
-            }
+        if let Some(right) = whole_map.get((curr_pos_1d + 1)..(right_x + 1)) {
+            all_target_place.extend(right.iter().flatten());
         }
     }
     fn scan_area_when_dense<'a>(
