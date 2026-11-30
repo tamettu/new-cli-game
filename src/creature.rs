@@ -335,6 +335,12 @@ impl Creature {
             amount += 1;
             let diff_coor = self.pos.abs_usize(target_pos);
             let range = diff_coor.x + diff_coor.y;
+            let is_nearby = diff_coor.x < 2 && diff_coor.y < 2 && (range != 0);
+            if is_nearby {
+                min_range = 0;
+                min_coor = Some(target_pos);
+                return;
+            }
             if min_coor.is_none() {
                 min_range = range;
                 min_coor = Some(target_pos);
@@ -397,6 +403,12 @@ impl Creature {
             amount += 1;
             let diff_coor = self.pos.abs_usize(target_pos);
             let range = diff_coor.x + diff_coor.y;
+            let is_nearby = diff_coor.x < 2 && diff_coor.y < 2 && (range != 0);
+            if is_nearby {
+                min_range = 0;
+                min_coor = Some(target_pos);
+                return;
+            }
             if min_coor.is_none() {
                 min_range = range;
                 min_coor = Some(target_pos);
@@ -464,6 +476,12 @@ impl Creature {
                 amount += 1;
                 let diff_coor = self.pos.abs_usize(c.pos);
                 let range = diff_coor.x + diff_coor.y;
+                let is_nearby = diff_coor.x < 2 && diff_coor.y < 2 && (range != 0);
+                if is_nearby {
+                    min_range = 0;
+                    min_coor = Some(c.pos);
+                    return;
+                }
                 if min_coor.is_none() {
                     min_range = range;
                     min_coor = Some(c.pos);
