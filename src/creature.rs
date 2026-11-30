@@ -248,22 +248,23 @@ impl Creature {
         whole_map: &'a [Option<Creature>],
         all_target_place: &mut Vec<&'a Creature>,
     ) {
-        for x in 1..=detect_range {
-            if let Some(top_x) = curr_coor.x.checked_sub_signed(x as isize) {
-                let new_coor = CoorUsize::new(top_x, curr_coor.y);
-                if let Some(k) = whole_map[new_coor.to_index(map_width)].as_ref() {
-                    all_target_place.push(k);
-                }
+        let left_x = curr_coor.x - curr_coor.x.saturating_sub(detect_range);
+        let right_x = if curr_coor.x.saturating_add(detect_range) >= map_width - 1 {
+            map_width - 1 - curr_coor.x
+        } else {
+            detect_range
+        };
+        for x in 1..=left_x {
+            let new_coor = CoorUsize::new(curr_coor.x - x, curr_coor.y);
+            if let Some(Some(k)) = whole_map.get(new_coor.to_index(map_width)) {
+                all_target_place.push(k);
             }
-            if let Some(bottom_x) = curr_coor
-                .x
-                .checked_add_signed(x as isize)
-                .filter(|x| !(*x > map_width - 1))
-            {
-                let new_coor = CoorUsize::new(bottom_x, curr_coor.y);
-                if let Some(k) = whole_map[new_coor.to_index(map_width)].as_ref() {
-                    all_target_place.push(k);
-                }
+        }
+        for x in 1..=right_x {
+            let bottom_x = curr_coor.x + x;
+            let new_coor = CoorUsize::new(bottom_x, curr_coor.y);
+            if let Some(Some(k)) = whole_map.get(new_coor.to_index(map_width)) {
+                all_target_place.push(k);
             }
         }
     }
@@ -286,34 +287,37 @@ impl Creature {
             &whole_map,
             &mut all_target_place,
         );
-        for y in 1..=range {
-            if let Some(top_y) = self.pos.y.checked_sub(y) {
-                let new_top_y_coor = CoorUsize::new(self.pos.x, top_y);
-                if let Some(k) = whole_map[new_top_y_coor.to_index(map_width)].as_ref() {
-                    all_target_place.push(k);
-                };
-                Self::scan_vertical_line(
-                    map_width,
-                    &new_top_y_coor,
-                    range,
-                    &whole_map,
-                    &mut all_target_place,
-                );
+        let top_y = self.pos.y - self.pos.y.saturating_sub(range);
+        let bottom_y = if self.pos.y.saturating_add(range) >= map_height - 1 {
+            map_height - 1 - self.pos.y
+        } else {
+            range
+        };
+        for y in 1..=top_y {
+            let new_top_y_coor = CoorUsize::new(self.pos.x, self.pos.y - y);
+            if let Some(Some(k)) = whole_map.get(new_top_y_coor.to_index(map_width)) {
+                all_target_place.push(k);
+            };
+            Self::scan_vertical_line(
+                map_width,
+                &new_top_y_coor,
+                range,
+                &whole_map,
+                &mut all_target_place,
+            );
+        }
+        for y in 1..=bottom_y {
+            let new_bottom_y_coor = CoorUsize::new(self.pos.x, self.pos.y + y);
+            if let Some(Some(k)) = whole_map.get(new_bottom_y_coor.to_index(map_width)) {
+                all_target_place.push(k);
             }
-
-            if let Some(bottom_y) = self.pos.y.checked_add(y).filter(|&y| !(y > map_height - 1)) {
-                let new_bottom_y_coor = CoorUsize::new(self.pos.x, bottom_y);
-                if let Some(k) = whole_map[new_bottom_y_coor.to_index(map_width)].as_ref() {
-                    all_target_place.push(k);
-                }
-                Self::scan_vertical_line(
-                    map_width,
-                    &new_bottom_y_coor,
-                    range,
-                    &whole_map,
-                    &mut all_target_place,
-                );
-            }
+            Self::scan_vertical_line(
+                map_width,
+                &new_bottom_y_coor,
+                range,
+                &whole_map,
+                &mut all_target_place,
+            );
         }
         if all_target_place.is_empty() {
             return None;
