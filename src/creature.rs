@@ -165,13 +165,14 @@ impl Creature {
     }
     fn scan_area_leader<'a>(
         &self,
+        empty_list_for_all_target_place: &mut Vec<&'a Creature>,
         self_index: usize,
         map_width: usize,
         map_height: usize,
         whole_map: &'a [Option<Creature>],
         sort_creatures: &[&'a Creature],
         range: usize,
-    ) -> Option<Vec<&'a Creature>> {
+    ) -> bool {
         let half_range_1d = ((range * range) as f32 / 1.63).round() as usize;
         let is_left_too_tight = (self_index.checked_sub(half_range_1d))
             .and_then(|c| sort_creatures.get(c))
@@ -183,63 +184,67 @@ impl Creature {
             .unwrap_or(false);
 
         if is_left_too_tight && is_right_too_tight {
-            self.scan_area_when_dense(map_width, map_height, whole_map, range)
+            self.scan_area_when_dense(
+                empty_list_for_all_target_place,
+                map_width,
+                map_height,
+                whole_map,
+                range,
+            )
         } else {
-            self.scan_area_when_sparse(self_index, sort_creatures, range)
+            self.scan_area_when_sparse(
+                empty_list_for_all_target_place,
+                self_index,
+                sort_creatures,
+                range,
+            )
         }
     }
     fn scan_area_when_sparse<'a>(
         &self,
+        empty_list_for_all_target_place: &mut Vec<&'a Creature>,
         self_index: usize,
         sort_creatures: &[&'a Creature],
         range: usize,
-    ) -> Option<Vec<&'a Creature>> {
+    ) -> bool {
         let mut l_index = self_index.saturating_sub(1);
-        let mut r_index = {
-            let a = self_index.saturating_add(1);
-            if a >= sort_creatures.len() {
-                self_index
-            } else {
-                a
+        let mut r_index = self_index.saturating_add(1);
+        if self_index > 0 {
+            loop {
+                if self.is_target_in_range(sort_creatures[l_index].pos, range) {
+                    empty_list_for_all_target_place.push(sort_creatures[l_index]);
+                }
+                if sort_creatures[l_index].pos.y < self.pos.y.saturating_sub(range) {
+                    break;
+                }
+                if let Some(a) = l_index.checked_sub(1) {
+                    l_index = a;
+                } else {
+                    break;
+                }
+                continue;
             }
-        };
-        let mut all_target: Vec<&Creature> = vec![];
-        loop {
-            if self.is_target_in_range(sort_creatures[l_index].pos, range) {
-                all_target.push(sort_creatures[l_index]);
-            }
-            if sort_creatures[l_index].pos.y < self.pos.y.saturating_sub(range) {
-                break;
-            }
-            if let Some(a) = l_index.checked_sub(1) {
-                l_index = a;
-            } else {
-                break;
-            }
-            continue;
         }
-        loop {
-            if self.is_target_in_range(sort_creatures[r_index].pos, range) {
-                all_target.push(sort_creatures[r_index]);
+        if r_index < sort_creatures.len() {
+            loop {
+                if self.is_target_in_range(sort_creatures[r_index].pos, range) {
+                    empty_list_for_all_target_place.push(sort_creatures[r_index]);
+                }
+                if sort_creatures[r_index].pos.y > self.pos.y.saturating_add(range) {
+                    break;
+                }
+                if let Some(a) = r_index
+                    .checked_add(1) //lsp duck off here
+                    .filter(|&a| a < sort_creatures.len())
+                {
+                    r_index = a;
+                } else {
+                    break;
+                }
+                continue;
             }
-            if sort_creatures[r_index].pos.y > self.pos.y.saturating_add(range) {
-                break;
-            }
-            if let Some(a) = r_index
-                .checked_add(1) //lsp duck off here
-                .filter(|&a| a < sort_creatures.len())
-            {
-                r_index = a;
-            } else {
-                break;
-            }
-            continue;
         }
-        if all_target.is_empty() {
-            None
-        } else {
-            Some(all_target)
-        }
+        !empty_list_for_all_target_place.is_empty()
     }
     fn scan_vertical_line<'a>(
         map_width: usize,
@@ -254,13 +259,13 @@ impl Creature {
         } else {
             detect_range
         };
-        for x in 1..=left_x {
+        for x in 1..(left_x + 1) {
             let new_coor = CoorUsize::new(curr_coor.x - x, curr_coor.y);
             if let Some(Some(k)) = whole_map.get(new_coor.to_index(map_width)) {
                 all_target_place.push(k);
             }
         }
-        for x in 1..=right_x {
+        for x in 1..(right_x + 1) {
             let bottom_x = curr_coor.x + x;
             let new_coor = CoorUsize::new(bottom_x, curr_coor.y);
             if let Some(Some(k)) = whole_map.get(new_coor.to_index(map_width)) {
@@ -270,30 +275,23 @@ impl Creature {
     }
     fn scan_area_when_dense<'a>(
         &self,
+        all_target_place: &mut Vec<&'a Creature>,
         map_width: usize,
         map_height: usize,
         whole_map: &'a [Option<Creature>],
         range: usize,
-    ) -> Option<Vec<&'a Creature>> {
+    ) -> bool {
         if self.speed == 0 {
-            return None;
+            return false;
         }
-        let mut all_target_place: Vec<&Creature> =
-            Vec::with_capacity(((range as f32 / 1.63).round() as usize).pow(2).max(4));
-        Self::scan_vertical_line(
-            map_width,
-            &self.pos,
-            range,
-            &whole_map,
-            &mut all_target_place,
-        );
+        Self::scan_vertical_line(map_width, &self.pos, range, &whole_map, all_target_place);
         let top_y = self.pos.y - self.pos.y.saturating_sub(range);
         let bottom_y = if self.pos.y.saturating_add(range) >= map_height - 1 {
             map_height - 1 - self.pos.y
         } else {
             range
         };
-        for y in 1..=top_y {
+        for y in 1..(top_y + 1) {
             let new_top_y_coor = CoorUsize::new(self.pos.x, self.pos.y - y);
             if let Some(Some(k)) = whole_map.get(new_top_y_coor.to_index(map_width)) {
                 all_target_place.push(k);
@@ -303,10 +301,10 @@ impl Creature {
                 &new_top_y_coor,
                 range,
                 &whole_map,
-                &mut all_target_place,
+                all_target_place,
             );
         }
-        for y in 1..=bottom_y {
+        for y in 1..(bottom_y + 1) {
             let new_bottom_y_coor = CoorUsize::new(self.pos.x, self.pos.y + y);
             if let Some(Some(k)) = whole_map.get(new_bottom_y_coor.to_index(map_width)) {
                 all_target_place.push(k);
@@ -316,13 +314,10 @@ impl Creature {
                 &new_bottom_y_coor,
                 range,
                 &whole_map,
-                &mut all_target_place,
+                all_target_place,
             );
         }
-        if all_target_place.is_empty() {
-            return None;
-        }
-        Some(all_target_place)
+        !all_target_place.is_empty()
     }
     fn get_eatable_animals_amount_n_closest_coor(
         &self,
@@ -573,13 +568,14 @@ impl Creature {
             )),
         )
     }
-    pub fn get_movement_leader(
+    pub fn get_movement_leader<'a>(
         &self,
+        empty_list_for_all_target_place: &mut Vec<&'a Creature>,
         self_index: usize,
         all_species: &[&Specie],
         map: &gen_map::GameMap,
-        whole_map: &[Option<Creature>],
-        sorted_creatures: &[&Creature],
+        whole_map: &'a [Option<Creature>],
+        sorted_creatures: &[&'a Creature],
     ) -> Option<ActorMovement> {
         if self.energy_left == 0 && self.hp_left == 0 {
             return Some(ActorMovement::new(
@@ -619,21 +615,22 @@ impl Creature {
         } else {
             all_species[self.sid as usize].detect_negative_range
         };
-        let Some(all_local_creatures) = self.scan_area_leader(
+        if !self.scan_area_leader(
+            empty_list_for_all_target_place,
             self_index,
             map.width,
             map.height,
             whole_map,
             sorted_creatures,
             longer_range,
-        ) else {
+        ) {
             return Some(self.random_move());
-        };
+        }
         let food = if self.energy_left
             <= (all_species[self.sid as usize].max_energy as f32 / 1.2).round() as usize
             && rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate
         {
-            self.get_food_amount_n_closest_coor(&all_local_creatures, all_species)
+            self.get_food_amount_n_closest_coor(&empty_list_for_all_target_place, all_species)
         } else {
             None
         };
@@ -641,7 +638,10 @@ impl Creature {
             <= (all_species[self.sid as usize].max_energy as f32 / 1.5).round() as usize
             && rand::random_range(0..100) >= all_species[self.sid as usize].neurotic_rate
         {
-            self.get_eatable_animals_amount_n_closest_coor(&all_local_creatures, all_species)
+            self.get_eatable_animals_amount_n_closest_coor(
+                &empty_list_for_all_target_place,
+                all_species,
+            )
         } else {
             None
         };
@@ -654,9 +654,9 @@ impl Creature {
         {
             None
         } else {
-            self.get_kind_amount_n_closest_coor(&all_local_creatures, all_species)
+            self.get_kind_amount_n_closest_coor(&empty_list_for_all_target_place, all_species)
         };
-        let enemies = self.scan_local_threaten(&all_local_creatures, all_species);
+        let enemies = self.scan_local_threaten(&empty_list_for_all_target_place, all_species);
         let mut good_weight: usize = 0;
         let mut bad_weight: usize = 0;
         if let Some(have_food) = &food {

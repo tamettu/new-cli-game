@@ -226,15 +226,21 @@ impl SimulationMap {
         let actions: Vec<ActorMovement> = creatures
             .par_iter()
             .enumerate()
-            .filter_map(|(index, creature)| {
-                creature.get_movement_leader(
-                    index,
-                    &ref_species,
-                    &self.sim_map,
-                    &self.creatures,
-                    &creatures,
-                )
-            })
+            .map_init(
+                || Vec::with_capacity(512),
+                |scan_buf, (index, creature)| {
+                    scan_buf.clear();
+                    creature.get_movement_leader(
+                        scan_buf,
+                        index,
+                        &ref_species,
+                        &self.sim_map,
+                        &self.creatures,
+                        &creatures,
+                    )
+                },
+            )
+            .flatten()
             .collect();
 
         // ======================================= //
