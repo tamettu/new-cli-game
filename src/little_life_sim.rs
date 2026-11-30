@@ -1,7 +1,3 @@
-use std::collections::HashMap;
-use std::thread;
-use std::time::Duration;
-
 use minifb::Icon::Buffer;
 use minifb::Window;
 use minifb::WindowOptions;
@@ -9,8 +5,11 @@ use rayon::iter::IndexedParallelIterator;
 use rayon::iter::IntoParallelRefIterator;
 use rayon::iter::IntoParallelRefMutIterator;
 use rayon::iter::ParallelIterator;
+use std::thread;
+use std::time::Duration;
 
 use crate::config;
+use crate::creature::CoorCreature;
 use crate::creature::Creature;
 use crate::creature::Gender;
 use crate::creature::Gender::Nonbinary;
@@ -223,6 +222,13 @@ impl SimulationMap {
             .for_each(|c| c.update(&ref_species, &self.sim_map));
         let mut creatures = self.get_creatures_only();
         creatures.sort_unstable_by_key(|&c| (c.pos.y, c.pos.x));
+        let coor_creatures = creatures
+            .iter()
+            .map(|c| CoorCreature {
+                coor: CoorUsize::new(c.pos.x, c.pos.y),
+                creature: c,
+            })
+            .collect::<Vec<_>>();
         let actions: Vec<ActorMovement> = creatures
             .par_iter()
             .enumerate()
@@ -236,7 +242,7 @@ impl SimulationMap {
                         &ref_species,
                         &self.sim_map,
                         &self.creatures,
-                        &creatures,
+                        &coor_creatures,
                     )
                 },
             )

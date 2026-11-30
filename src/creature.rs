@@ -15,6 +15,10 @@ struct AmountCoor {
     amount: usize,
     coor: CoorUsize,
 }
+pub struct CoorCreature<'a> {
+    pub coor: CoorUsize,
+    pub creature: &'a Creature,
+}
 #[derive(Clone, Copy, PartialEq, PartialOrd, Eq)]
 pub enum DietaryCategories {
     Herbivorous,
@@ -170,17 +174,17 @@ impl Creature {
         map_width: usize,
         map_height: usize,
         whole_map: &'a [Option<Creature>],
-        sort_creatures: &[&'a Creature],
+        sort_creatures: &[CoorCreature<'a>],
         range: usize,
     ) -> bool {
         let half_range_1d = ((range * range) as f32 / 1.63).round() as usize;
         let is_left_too_tight = (self_index.checked_sub(half_range_1d))
             .and_then(|c| sort_creatures.get(c))
-            .map(|c| c.pos.abs_usize(self.pos).y <= range)
+            .map(|c| c.coor.abs_usize(self.pos).y <= range)
             .unwrap_or(false);
         let is_right_too_tight = (self_index.checked_add(half_range_1d))
             .and_then(|c| sort_creatures.get(c))
-            .map(|c| c.pos.abs_usize(self.pos).y <= range)
+            .map(|c| c.coor.abs_usize(self.pos).y <= range)
             .unwrap_or(false);
 
         if is_left_too_tight && is_right_too_tight {
@@ -204,46 +208,25 @@ impl Creature {
         &self,
         empty_list_for_all_target_place: &mut Vec<&'a Creature>,
         self_index: usize,
-        sort_creatures: &[&'a Creature],
+        sort_creatures: &[CoorCreature<'a>],
         range: usize,
     ) -> bool {
-        let mut l_index = self_index.saturating_sub(1);
-        let mut r_index = self_index.saturating_add(1);
-        if self_index > 0 {
-            loop {
-                if self.is_target_in_range(sort_creatures[l_index].pos, range) {
-                    empty_list_for_all_target_place.push(sort_creatures[l_index]);
-                }
-                if sort_creatures[l_index].pos.y < self.pos.y.saturating_sub(range) {
-                    break;
-                }
-                if let Some(a) = l_index.checked_sub(1) {
-                    l_index = a;
-                } else {
-                    break;
-                }
-                continue;
-            }
-        }
-        if r_index < sort_creatures.len() {
-            loop {
-                if self.is_target_in_range(sort_creatures[r_index].pos, range) {
-                    empty_list_for_all_target_place.push(sort_creatures[r_index]);
-                }
-                if sort_creatures[r_index].pos.y > self.pos.y.saturating_add(range) {
-                    break;
-                }
-                if let Some(a) = r_index
-                    .checked_add(1) //lsp duck off here
-                    .filter(|&a| a < sort_creatures.len())
-                {
-                    r_index = a;
-                } else {
-                    break;
-                }
-                continue;
-            }
-        }
+        let min_y = self.pos.y.saturating_sub(range);
+        let max_y = self.pos.y.saturating_add(range);
+        let top_ys = sort_creatures[0..self_index].partition_point(|c| c.coor.y < min_y);
+        let bottom_ys = (self_index + 1)
+            + sort_creatures[(self_index + 1)..sort_creatures.len()]
+                .partition_point(|c| c.coor.y <= max_y);
+        let all_left = sort_creatures[top_ys..self_index]
+            .iter()
+            .filter(|c| c.coor.x.abs_diff(self.pos.x) <= range)
+            .map(|c| c.creature);
+        let all_right = sort_creatures[(self_index + 1)..bottom_ys]
+            .iter()
+            .filter(|c| c.coor.x.abs_diff(self.pos.x) <= range)
+            .map(|c| c.creature);
+        empty_list_for_all_target_place.extend(all_left);
+        empty_list_for_all_target_place.extend(all_right);
         !empty_list_for_all_target_place.is_empty()
     }
     fn scan_vertical_line<'a>(
@@ -584,7 +567,7 @@ impl Creature {
         all_species: &[&Specie],
         map: &gen_map::GameMap,
         whole_map: &'a [Option<Creature>],
-        sorted_creatures: &[&'a Creature],
+        sorted_creatures: &[CoorCreature<'a>],
     ) -> Option<ActorMovement> {
         if self.energy_left == 0 && self.hp_left == 0 {
             return Some(ActorMovement::new(
