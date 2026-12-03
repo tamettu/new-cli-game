@@ -19,6 +19,11 @@ pub struct CoorCreature<'a> {
     pub coor: CoorUsize,
     pub creature: &'a Creature,
 }
+impl<'a> CoorCreature<'a> {
+    pub fn new(coor: CoorUsize, creature: &'a Creature) -> Self {
+        CoorCreature { coor, creature }
+    }
+}
 #[derive(Clone, Copy, PartialEq, PartialOrd, Eq)]
 pub enum DietaryCategories {
     Herbivorous,
@@ -188,7 +193,7 @@ impl Creature {
             .unwrap_or(false);
 
         if is_left_too_tight && is_right_too_tight {
-            self.scan_area_when_dense(
+            self.test_scan_area_when_dense(
                 empty_list_for_all_target_place,
                 map_width,
                 map_height,
@@ -291,6 +296,45 @@ impl Creature {
                 all_target_place,
             );
         }
+        !all_target_place.is_empty()
+    }
+    fn test_scan_area_when_dense<'a>(
+        &self,
+        all_target_place: &mut Vec<&'a Creature>,
+        map_width: usize,
+        map_height: usize,
+        whole_map: &'a [Option<Creature>],
+        range: usize,
+    ) -> bool {
+        let top_y = self.pos.y.saturating_sub(range);
+        let bottom_y = self.pos.y.saturating_add(range).min(map_height - 1);
+        let left = self.pos.x.saturating_sub(range);
+        let right = self.pos.x.strict_add(range).min(map_width - 1);
+        let self_index_1d = self.pos.to_index(map_width);
+        let self_index_1d_no_x = self_index_1d - self.pos.x;
+        let mut push_one_line = |curr_y: usize| {
+            let curr_y_1d = curr_y * map_width;
+            let xs = whole_map[(curr_y_1d + left)..=(curr_y_1d + right)]
+                .iter()
+                .flatten();
+            all_target_place.extend(xs);
+        };
+        for y in top_y..self.pos.y {
+            push_one_line(y);
+        }
+        for y in (self.pos.y + 1)..=bottom_y {
+            push_one_line(y);
+        }
+        all_target_place.extend(
+            whole_map[(self_index_1d_no_x + left)..self_index_1d]
+                .iter()
+                .flatten(),
+        );
+        all_target_place.extend(
+            whole_map[(self_index_1d + 1)..=(self_index_1d_no_x + right)]
+                .iter()
+                .flatten(),
+        );
         !all_target_place.is_empty()
     }
     fn get_eatable_animals_amount_n_closest_coor(
