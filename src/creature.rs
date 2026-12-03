@@ -193,7 +193,7 @@ impl Creature {
             .unwrap_or(false);
 
         if is_left_too_tight && is_right_too_tight {
-            self.test_scan_area_when_dense(
+            self.scan_area_when_dense(
                 empty_list_for_all_target_place,
                 map_width,
                 map_height,
@@ -234,71 +234,7 @@ impl Creature {
         empty_list_for_all_target_place.extend(all_right);
         !empty_list_for_all_target_place.is_empty()
     }
-    fn scan_vertical_line<'a>(
-        map_width: usize,
-        curr_coor: &CoorUsize,
-        detect_range: usize,
-        whole_map: &'a [Option<Creature>],
-        all_target_place: &mut Vec<&'a Creature>,
-    ) {
-        let curr_pos_1d = curr_coor.to_index(map_width);
-        let curr_y_in_1d = curr_pos_1d - curr_coor.x;
-        let left_x = curr_y_in_1d + curr_coor.x.saturating_sub(detect_range);
-        let right_x = curr_y_in_1d + curr_coor.x.saturating_add(detect_range).min(map_width - 1);
-        if let Some(left) = whole_map.get(left_x..curr_pos_1d) {
-            all_target_place.extend(left.iter().flatten());
-        }
-        if let Some(right) = whole_map.get((curr_pos_1d + 1)..(right_x + 1)) {
-            all_target_place.extend(right.iter().flatten());
-        }
-    }
     fn scan_area_when_dense<'a>(
-        &self,
-        all_target_place: &mut Vec<&'a Creature>,
-        map_width: usize,
-        map_height: usize,
-        whole_map: &'a [Option<Creature>],
-        range: usize,
-    ) -> bool {
-        if self.speed == 0 {
-            return false;
-        }
-        Self::scan_vertical_line(map_width, &self.pos, range, &whole_map, all_target_place);
-        let top_y = self.pos.y - self.pos.y.saturating_sub(range);
-        let bottom_y = if self.pos.y.saturating_add(range) >= map_height - 1 {
-            map_height - 1 - self.pos.y
-        } else {
-            range
-        };
-        for y in 1..(top_y + 1) {
-            let new_top_y_coor = CoorUsize::new(self.pos.x, self.pos.y - y);
-            if let Some(Some(k)) = whole_map.get(new_top_y_coor.to_index(map_width)) {
-                all_target_place.push(k);
-            };
-            Self::scan_vertical_line(
-                map_width,
-                &new_top_y_coor,
-                range,
-                &whole_map,
-                all_target_place,
-            );
-        }
-        for y in 1..(bottom_y + 1) {
-            let new_bottom_y_coor = CoorUsize::new(self.pos.x, self.pos.y + y);
-            if let Some(Some(k)) = whole_map.get(new_bottom_y_coor.to_index(map_width)) {
-                all_target_place.push(k);
-            }
-            Self::scan_vertical_line(
-                map_width,
-                &new_bottom_y_coor,
-                range,
-                &whole_map,
-                all_target_place,
-            );
-        }
-        !all_target_place.is_empty()
-    }
-    fn test_scan_area_when_dense<'a>(
         &self,
         all_target_place: &mut Vec<&'a Creature>,
         map_width: usize,
